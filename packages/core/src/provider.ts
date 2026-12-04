@@ -418,7 +418,9 @@ const layer = Layer.effect(
               provider: structuredClone(definition.info) as MutableInfo,
               models: index(
                 definition.info.id,
-                definition.models.filter((model) => ConfidentialConfig.allows(definition.info.id, model.id)),
+                ConfidentialConfig.enabled
+                  ? definition.models.filter((model) => ConfidentialConfig.allows(definition.info.id, model.id))
+                  : definition.models,
               ),
               sourceConnection: definition.sourceConnection,
             })
@@ -443,7 +445,7 @@ const layer = Layer.effect(
               if (ConfidentialConfig.enabled && id !== "trustedrouter") return
               entry(id).models = index(
                 id,
-                values.filter((model) => ConfidentialConfig.allows(id, model.id)),
+                ConfidentialConfig.enabled ? values.filter((model) => ConfidentialConfig.allows(id, model.id)) : values,
               )
             },
             update: (providerID, modelID, update) => {

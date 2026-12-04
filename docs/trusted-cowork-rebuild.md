@@ -45,6 +45,21 @@ download, user session or cloud deployment was changed.
 
 ## Not a release qualification
 
+Release preparation restored the compiled-runtime inference and Electron network
+smokes. The inference smoke exposed stateless generation resolving models before
+its separate location's plugins activated; the endpoint now awaits activation,
+as the session path already does. Fake-provider PONG and explicit permission
+denial pass. The desktop smoke passes sign-in rendering, dragging, manual key
+controls, and external/file/extension network denial. Neither smoke uses a real
+credential or proves live confidential inference.
+
+Full-core qualification also caught model-definition identity loss from filtering
+outside confidential mode. Filtering is now conditional, preserving upstream's
+shared caches otherwise. The SQLite snapshot test now creates a table before
+serializing, avoiding an empty image while retaining every pragma assertion.
+Focused cache and snapshot tests pass; full-core and remote release gates remain
+required. The candidate CI uses Bun 1.4.4 and builds the CLI web assets afresh.
+
 This is an unsigned source candidate, not a production release. Still required:
 reviewed CI/signing workflow adaptation, signed ARM/Intel packages and provenance,
 notarization/Gatekeeper, signed-package real OAuth and encrypted inference,
