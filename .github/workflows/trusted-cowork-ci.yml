@@ -41,6 +41,7 @@ jobs:
       - working-directory: packages/cli
         env:
           OPENCODE_CHANNEL: prod
+          OPENCODE_TARGET: linux-x64-baseline
         run: |
           export OPENCODE_VERSION="$(node -p 'require("../desktop/package.json").version')"
           bun run script/build.ts --single --baseline --skip-install
