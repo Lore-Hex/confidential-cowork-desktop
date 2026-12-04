@@ -5,37 +5,37 @@ test.each([
   {
     channel: "dev",
     packaged: true,
-    appName: "OpenCode Dev",
-    appID: "ai.opencode.desktop.dev",
-    appUserModelID: "ai.opencode.desktop.dev",
+    appName: "Trusted CoWork Dev",
+    appID: "com.trustedrouter.cowork.opencodedesktop.dev",
+    appUserModelID: "com.trustedrouter.cowork.opencodedesktop.dev",
   },
   {
     channel: "beta",
     packaged: true,
-    appName: "OpenCode Beta",
-    appID: "ai.opencode.desktop.beta",
-    appUserModelID: "ai.opencode.desktop.beta",
+    appName: "Trusted CoWork Beta",
+    appID: "com.trustedrouter.cowork.opencodedesktop.beta",
+    appUserModelID: "com.trustedrouter.cowork.opencodedesktop.beta",
   },
   {
     channel: "prod",
     packaged: true,
-    appName: "OpenCode",
-    appID: "ai.opencode.desktop",
-    appUserModelID: "ai.opencode.desktop",
+    appName: "Trusted Cowork",
+    appID: "com.trustedrouter.cowork.opencodedesktop",
+    appUserModelID: "com.trustedrouter.cowork.opencodedesktop",
   },
   {
     channel: "local",
     packaged: false,
-    appName: "OpenCode Dev",
-    appID: "ai.opencode.desktop.dev",
-    appUserModelID: "ai.opencode.desktop.local",
+    appName: "Trusted CoWork Dev",
+    appID: "com.trustedrouter.cowork.opencodedesktop.dev",
+    appUserModelID: "com.trustedrouter.cowork.opencodedesktop.local",
   },
   {
     channel: "dev",
     packaged: false,
-    appName: "OpenCode Dev",
-    appID: "ai.opencode.desktop.dev",
-    appUserModelID: "ai.opencode.desktop.local",
+    appName: "Trusted CoWork Dev",
+    appID: "com.trustedrouter.cowork.opencodedesktop.dev",
+    appUserModelID: "com.trustedrouter.cowork.opencodedesktop.local",
   },
 ] as const)(
   "identity for $channel (packaged=$packaged) isolates unpackaged AUMID from installed channels",
@@ -44,24 +44,25 @@ test.each([
   },
 )
 
-const installedExe = "C:\\Users\\user\\AppData\\Local\\Programs\\ai.opencode.desktop.dev\\OpenCode Dev.exe"
+const installedExe =
+  "C:\\Users\\user\\AppData\\Local\\Programs\\com.trustedrouter.cowork.opencodedesktop.dev\\Trusted CoWork Dev.exe"
 
 const devElectron = "D:\\repo\\node_modules\\electron\\dist\\electron.exe"
 
 test.each([
   {
     name: "unpackaged Electron.lnk claiming the installed dev AUMID",
-    shortcut: { appUserModelId: "ai.opencode.desktop.dev", target: devElectron },
+    shortcut: { appUserModelId: "com.trustedrouter.cowork.opencodedesktop.dev", target: devElectron },
     expected: true,
   },
   {
     name: "case-insensitive AUMID match",
-    shortcut: { appUserModelId: "AI.OpenCode.Desktop.Dev", target: devElectron },
+    shortcut: { appUserModelId: "COM.TrustedRouter.Cowork.OpenCodeDesktop.Dev", target: devElectron },
     expected: true,
   },
   {
     name: "unpackaged Electron.lnk with the isolated local AUMID",
-    shortcut: { appUserModelId: "ai.opencode.desktop.local", target: devElectron },
+    shortcut: { appUserModelId: "com.trustedrouter.cowork.opencodedesktop.local", target: devElectron },
     expected: false,
   },
   {
@@ -76,9 +77,9 @@ test.each([
   },
   {
     name: "shortcut targeting the installed executable itself",
-    shortcut: { appUserModelId: "ai.opencode.desktop.dev", target: installedExe.toLowerCase() },
+    shortcut: { appUserModelId: "com.trustedrouter.cowork.opencodedesktop.dev", target: installedExe.toLowerCase() },
     expected: false,
   },
 ])("isCollidingDevShortcut returns $expected for $name", ({ shortcut, expected }) => {
-  expect(isCollidingDevShortcut(shortcut, "ai.opencode.desktop.dev", installedExe)).toBe(expected)
+  expect(isCollidingDevShortcut(shortcut, "com.trustedrouter.cowork.opencodedesktop.dev", installedExe)).toBe(expected)
 })

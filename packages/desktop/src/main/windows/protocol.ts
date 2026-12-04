@@ -1,4 +1,4 @@
-import { net, protocol } from "electron"
+import { protocol, session } from "electron"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { documentPolicyHeader, jsCallStacksDocumentPolicy } from "./headers"
@@ -119,7 +119,10 @@ async function serve(request: Request, rendererRoot: string) {
 
   try {
     const range = request.headers.get("range")
-    const response = await net.fetch(pathToFileURL(file).toString(), { headers: range ? { range } : undefined })
+    // Only this main-process, root-checked file read uses the asset session. No window uses it.
+    const response = await session.fromPartition("cowork-assets").fetch(pathToFileURL(file).toString(), {
+      headers: range ? { range } : undefined,
+    })
 
     if (response.status >= 400) {
       report("error", "fetch failed", {

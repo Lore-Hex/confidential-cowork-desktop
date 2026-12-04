@@ -19,7 +19,19 @@ import {
 } from "@opencode/app/desktop"
 import { useTheme } from "@opencode/ui/theme/context"
 import type { BaseRouterProps } from "@solidjs/router"
-import { createEffect, createMemo, createSignal, lazy, onCleanup, Show, Suspense, untrack } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  lazy,
+  onCleanup,
+  Show,
+  Suspense,
+  untrack,
+} from "solid-js"
+import { AccountBar, AccountSignIn } from "./account"
+import { accountApi } from "./account-api"
 import type { ElectronAPI } from "./api-types"
 import { DesktopFirstLaunchOnboarding } from "./onboarding"
 import { createDesktopPlatform } from "./platform"
@@ -53,6 +65,31 @@ const offline = { url: "http://127.0.0.1:0" }
 const MigrationStatus = lazy(() => import("./migration-status").then((module) => ({ default: module.MigrationStatus })))
 
 export function DesktopApp(props: { api: ElectronAPI; version: string }) {
+  const [account, { refetch }] = createResource(accountApi.accountStatus)
+  const platform = createDesktopPlatform(props.api, {
+    id: props.api.getWindowID(),
+    version: props.version,
+    settingsWindow: false,
+  })
+  return (
+    <Show when={!account.loading}>
+      <Show
+        when={account()}
+        fallback={
+          <PlatformProvider value={platform}>
+            <AppBaseProviders>
+              <AccountSignIn onSignedIn={() => void refetch()} />
+            </AppBaseProviders>
+          </PlatformProvider>
+        }
+      >
+        <SignedInDesktop {...props} />
+      </Show>
+    </Show>
+  )
+}
+
+function SignedInDesktop(props: { api: ElectronAPI; version: string }) {
   const bootstrap = props.api.getWindowBootstrap()
   const settingsWindow = bootstrap.kind === "settings"
   const windowState = { id: props.api.getWindowID(), version: props.version, settingsWindow }
@@ -67,7 +104,7 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     route: currentRoute(url.pathname, url.search),
     // The window was created with the answers the shell gate needs; only a fresh install, which has no
     // onboarding decision yet, asks over IPC and waits for the port.
-    firstLaunch: bootstrap.firstLaunchPending,
+    firstLaunch: false,
   })
 
   const router = (routerProps: BaseRouterProps) => (
@@ -114,10 +151,7 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
       }),
     }
 
-    const servers = createMemo((): ServerConnection.Any[] => [
-      ...(activeSidecar() ? [sidecarServer] : []),
-      ...pluginServers.list(),
-    ])
+    const servers = createMemo((): ServerConnection.Any[] => [...(activeSidecar() ? [sidecarServer] : [])])
 
     return (
       <>
@@ -158,7 +192,12 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
           startup.dispatch({ type: "theme.applied" })
         }}
       >
-        <DesktopShell />
+        <div class="trcc-workspace">
+          <AccountBar />
+          <div class="trcc-workspace-body">
+            <DesktopShell />
+          </div>
+        </div>
         <Show when={selectOverlayMounted(startup.state())}>
           <div
             data-component="startup-overlay"

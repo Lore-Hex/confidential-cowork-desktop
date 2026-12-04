@@ -172,7 +172,7 @@ const serviceLayer = Layer.effect(
     yield* Effect.addFinalizer(() => Effect.sync(() => dispatch({ type: "disposed" })))
 
     return Service.of({
-      startNetwork: Effect.sync(() => dispatch({ type: "network.requested" })),
+      startNetwork: Effect.void,
       // Starting crashpad spawns its handler process, ~60 ms on the main thread, so the first window
       // and its IPC port come first.
       startCrashReporter: initCrashReporter(fs, path).pipe(

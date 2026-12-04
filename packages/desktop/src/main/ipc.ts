@@ -9,6 +9,7 @@ import { DragCancelEvent, IpcTransportPort } from "../shared/ipc-transport"
 import { Plugins } from "./plugin"
 import { DesktopFiles, openExternalURL } from "./files"
 import { appHandlers } from "./ipc-handlers/app"
+import { accountHandlers } from "./ipc-handlers/account"
 import { eventHandlers } from "./ipc-handlers/events"
 import { pluginHandlers } from "./ipc-handlers/plugins"
 import { fileHandlers } from "./ipc-handlers/files"
@@ -30,6 +31,7 @@ import { receivesPluginPort } from "./windows/security"
 const services = Layer.mergeAll(DesktopFiles.layer, Plugins.layer)
 
 const handlers = Layer.mergeAll(
+  accountHandlers,
   appHandlers,
   storageHandlers,
   fileHandlers,

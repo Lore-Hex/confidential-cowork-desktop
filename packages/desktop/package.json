@@ -1,10 +1,10 @@
 {
   "name": "@opencode/desktop",
   "private": true,
-  "version": "2.4.4",
+  "version": "0.5.0-alpha.1",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://opencode.ai",
+  "homepage": "https://nytokenexchange.com/trusted-cowork",
   "author": {
     "name": "OpenCode",
     "email": "hello@opencode.ai"
@@ -21,6 +21,7 @@
   },
   "main": "./out/main/index.js",
   "dependencies": {
+    "@lore-hex/trusted-router": "0.4.0",
     "@zip.js/zip.js": "2.7.62",
     "electron-context-menu": "5.0.0",
     "electron-log": "^5",

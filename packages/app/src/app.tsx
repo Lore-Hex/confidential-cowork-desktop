@@ -62,7 +62,7 @@ function BodyTypography() {
 
 // Prod crashes reach Sentry only when someone clicks Report; other channels send them as they happen.
 // Builds that set no channel, such as the web app's, count as prod.
-const CAPTURES_CRASHES = ["local", "dev", "beta"].includes(import.meta.env.VITE_OPENCODE_CHANNEL ?? "")
+const CAPTURES_CRASHES = false
 
 export function AppBaseProviders(
   props: ParentProps<{
@@ -75,7 +75,7 @@ export function AppBaseProviders(
 
   return (
     <MetaProvider>
-      <Title>OpenCode</Title>
+      <Title>Trusted CoWork</Title>
       <Font />
       <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>

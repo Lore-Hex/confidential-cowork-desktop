@@ -192,7 +192,7 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
     if (!early) {
       allowRendererPermissions(win)
       wireNavigationPolicy(win, (url) => runFork(openExternalURL(url)))
-      wireRendererHeaders(win)
+      wireRendererHeaders(win, app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL)
       manageWindowState(win, stateFile, state, displays)
     }
 
@@ -307,7 +307,7 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
 
     allowRendererPermissions(win)
     wireNavigationPolicy(win, (external) => runFork(openExternalURL(external)))
-    wireRendererHeaders(win)
+    wireRendererHeaders(win, app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL)
     manageWindowState(win, stateFile, state, displays)
 
     const reveal = createRevealDriver({

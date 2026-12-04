@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from "electron"
 import { sameLoopbackServer } from "@opencode/app/loopback"
 import { builtins } from "@opencode/gui-plugins/main"
+import { confidentialPlugin } from "@opencode/gui-plugins/confidential"
 import {
   pluginIdAvailable,
   runsOn,
@@ -203,7 +204,7 @@ export function createHost(input: {
     data: Data,
   ) => void
 }) {
-  const definitions: readonly Entry[] = builtins
+  const definitions: readonly Entry[] = builtins.filter(confidentialPlugin)
   const local = definitions.filter((definition) => runsOn(definition, os))
 
   const manager = createManager(

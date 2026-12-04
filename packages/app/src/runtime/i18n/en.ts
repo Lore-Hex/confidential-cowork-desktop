@@ -1,6 +1,17 @@
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "cowork.name": "Trusted CoWork",
+  "cowork.signIn": "Sign in with TrustedRouter",
+  "cowork.waiting": "Waiting for sign-in",
+  "cowork.cancel": "Cancel",
+  "cowork.useKey": "Use an API key",
+  "cowork.keyLabel": "NYTE / TrustedRouter API key",
+  "cowork.connect": "Connect",
+  "cowork.getKey": "Get an API key",
+  "cowork.signOut": "Sign out",
+  "cowork.signInError":
+    "Sign-in could not be completed. Check your browser and unlock your system key store, then retry.",
   "experiment.voiceCalls": "Voice calls",
   "automations.title": "Automations",
   "automations.new": "New automation",

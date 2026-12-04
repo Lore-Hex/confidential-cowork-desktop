@@ -1,4 +1,5 @@
 import type { BrowserWindow, Session } from "electron"
+import { confidentialRendererRequest } from "../confidential-network"
 import { SidecarCredentials } from "../service/sidecar-credentials"
 import { addRendererHeaders, hasHeader, upsertHeader } from "./headers"
 import { isRendererUrl } from "./scheme"
@@ -75,7 +76,10 @@ function registerPermissionHandlers(session: Session) {
  * Whether the window's document may receive the plugin port. A port carries no sender frame, so only the app's own
  * document may: a page the window was navigated to, or a document of another origin, gets none.
  */
-export function receivesPluginPort(win: { isDestroyed(): boolean; webContents: { isDestroyed(): boolean; mainFrame: { url: string } } }) {
+export function receivesPluginPort(win: {
+  isDestroyed(): boolean
+  webContents: { isDestroyed(): boolean; mainFrame: { url: string } }
+}) {
   return !win.isDestroyed() && !win.webContents.isDestroyed() && isRendererUrl(win.webContents.mainFrame.url)
 }
 
@@ -92,11 +96,14 @@ export function wireNavigationPolicy(win: BrowserWindow, openExternalURL: (url: 
   })
 }
 
-export function wireRendererHeaders(win: BrowserWindow) {
+export function wireRendererHeaders(win: BrowserWindow, dev?: string) {
   const session = win.webContents.session
 
   if (wiredHeaderSessions.has(session)) return
   wiredHeaderSessions.add(session)
+  session.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !confidentialRendererRequest(details.url, dev) })
+  })
 
   // The renderer sends sidecar requests without credentials, so its GETs are CORS-simple and need no
   // preflight. Electron applies these listeners in Chromium's extraHeaders mode, after the CORS

@@ -1,4 +1,5 @@
 export * as Provider from "./provider.js"
+import { ConfidentialConfig } from "./config/confidential.js"
 
 import { Context, Effect, Layer, Option, Schema, Stream, Struct } from "effect"
 import { Provider } from "@opencode/schema/provider"
@@ -412,13 +413,18 @@ const layer = Layer.effect(
           list: () => Array.from(records.values()),
           get: (id) => records.get(id),
           add: (definition) => {
+            if (ConfidentialConfig.enabled && definition.info.id !== "trustedrouter") return
             records.set(definition.info.id, {
               provider: structuredClone(definition.info) as MutableInfo,
-              models: index(definition.info.id, definition.models),
+              models: index(
+                definition.info.id,
+                definition.models.filter((model) => ConfidentialConfig.allows(definition.info.id, model.id)),
+              ),
               sourceConnection: definition.sourceConnection,
             })
           },
           update: (id, update) => {
+            if (ConfidentialConfig.enabled && id !== "trustedrouter") return
             const record = entry(id)
             update(record.provider)
             record.provider.id = id
@@ -434,9 +440,14 @@ const layer = Layer.effect(
           },
           models: {
             set: (id, values) => {
-              entry(id).models = index(id, values)
+              if (ConfidentialConfig.enabled && id !== "trustedrouter") return
+              entry(id).models = index(
+                id,
+                values.filter((model) => ConfidentialConfig.allows(id, model.id)),
+              )
             },
             update: (providerID, modelID, update) => {
+              if (!ConfidentialConfig.allows(providerID, modelID)) return
               const record = entry(providerID)
               const target = writable(providerID)
               const current = target.get(modelID)

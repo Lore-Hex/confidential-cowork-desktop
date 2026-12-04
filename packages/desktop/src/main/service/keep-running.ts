@@ -1,13 +1,13 @@
 import { BACKGROUND_NOTICE_SHOWN_KEY, KEEP_SERVICE_RUNNING_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
 
-/** Whether the background service outlives the app when it quits. On unless the user turned it off. */
+/** The confidential runtime always ends with its owning desktop. */
 export function getKeepServiceRunning() {
-  return getStore().get(KEEP_SERVICE_RUNNING_KEY) !== false
+  return false
 }
 
-export function setKeepServiceRunning(enabled: boolean) {
-  getStore().set(KEEP_SERVICE_RUNNING_KEY, enabled)
+export function setKeepServiceRunning(_enabled: boolean) {
+  getStore().set(KEEP_SERVICE_RUNNING_KEY, false)
 }
 
 export function getBackgroundNoticeShown() {

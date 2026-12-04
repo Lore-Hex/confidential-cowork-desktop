@@ -123,7 +123,7 @@ export function createEarlyWindow() {
   registerRendererProtocol(path.join(root, "../renderer"))
   allowRendererPermissions(win)
   wireNavigationPolicy(win, (url) => dispatch({ type: "external.opened", entry, url }))
-  wireRendererHeaders(win)
+  wireRendererHeaders(win, app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL)
   loadWindow(win, "index.html")
 }
 
