@@ -14,6 +14,18 @@ const model = (changes = {}) => ({
 })
 
 describe("confidential model boundary", () => {
+  test("Inkling Mini requires a tool-capable confidential endpoint; Small chat-only stays excluded", () => {
+    const mini = "openuncensored/inkling-2-mini-uncensored"
+    const small = "benthecarman/inkling-2-small-uncensored"
+    const allowed = confidentialModels({ data: [
+      { ...model(), id: mini },
+      { ...model({ supported_parameters: ["max_tokens"] }), id: small },
+    ] })
+    expect(allowed.has(mini)).toBe(true)
+    expect(allowed.has(small)).toBe(false)
+    expect(confidentialRequest({ model: mini }, allowed).provider.min_privacy).toBe("confidential")
+    expect(() => confidentialRequest({ model: small }, allowed)).toThrow()
+  })
   test("NYTE default never permits standard routing aliases", () => {
     expect(CONFIDENTIAL_MODEL).toBe("nyte/confidential")
     for (const model of ["nyte/auto", "nyte/cheap", "trustedrouter/auto"])
