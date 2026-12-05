@@ -1,15 +1,8 @@
 import { Effect, Option, Schema, SchemaGetter, Stream } from "effect"
 import { Api } from "../api.js"
-import { Route } from "../route/client.js"
-import { Auth } from "../route/auth.js"
-import { Endpoint } from "../route/endpoint.js"
 import { Protocol } from "../route/protocol.js"
-import {
-  HttpTransport,
-  type Transport,
-  type TransportExecution,
-  type TransportPrepareInput,
-} from "../route/transport/index.js"
+import { HttpTransport } from "../route/transport/http.js"
+import type { Transport, TransportExecution, TransportPrepareInput } from "../route/transport/index.js"
 import {
   AIError,
   ContentPolicyError,
@@ -18,7 +11,7 @@ import {
   ProviderID,
   Usage,
   type LLMRequest,
-  type ProviderMetadata,
+  type NativeMetadata,
   type SystemMessage,
   type ToolDefinition,
   type ToolEntry,
@@ -54,7 +47,7 @@ const Options = Schema.Struct({
   safetySettings: lenient(Schema.Array(GeminiGenerateContent.SafetySetting)),
 })
 export type OptionsInput = typeof Options.Encoded
-export type ProviderOptionsInput = OptionsInput
+export type NativeOptionsInput = OptionsInput
 const decodeOptions = ProviderShared.validateWith(Schema.decodeUnknownEffect(Options))
 
 // =============================================================================
@@ -299,14 +292,14 @@ export const mediaContent = Effect.fnUntraced(function* (asset: Media.Asset) {
   return { type, data: inline.base64, mime_type: inline.mime }
 })
 
-const signature = (metadata: ProviderMetadata | undefined, key: string) => {
+const signature = (metadata: NativeMetadata | undefined, key: string) => {
   const value = metadata?.[key]
   return typeof value?.interactionSignature === "string" ? value.interactionSignature : undefined
 }
 
 const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest) {
   const steps: InputStep[] = []
-  const key = request.model.route.providerMetadataKey ?? request.model.provider
+  const key = Api.record(request.model.api).metadataKey ?? request.model.provider
   const native = supportsSystemUpdates(request)
   // Updates since the last model step go out as one `system_input`, since Google accepts only one per turn.
   const held: SystemMessage[] = []
@@ -360,7 +353,7 @@ const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest) {
         continue
       }
       if (message.role === "assistant" && part.type === "reasoning") {
-        const thoughtSignature = signature(part.providerMetadata, key)
+        const thoughtSignature = signature(part.native, key)
         steps.push({
           type: "thought",
           signature: thoughtSignature,
@@ -370,7 +363,7 @@ const lowerMessages = Effect.fnUntraced(function* (request: LLMRequest) {
         continue
       }
       if (message.role === "assistant" && part.type === "tool-call") {
-        const toolSignature = signature(part.providerMetadata, key)
+        const toolSignature = signature(part.native, key)
         steps.push({
           type: "function_call",
           id: part.id,
@@ -470,7 +463,7 @@ const lowerToolResult = Effect.fnUntraced(function* (part: ToolResultPart) {
 })
 
 const fromRequest = Effect.fn("GoogleInteractions.fromRequest")(function* (request: LLMRequest) {
-  const options = yield* decodeOptions(request.providerOptions ?? {})
+  const options = yield* decodeOptions(request.native ?? {})
   const definitions = ProviderShared.flattenTools(request.tools)
   if (definitions.some((tool) => tool.native !== undefined))
     return yield* ProviderShared.invalidRequest("Google Interactions hosted tools are not supported")
@@ -517,7 +510,7 @@ const fromRequest = Effect.fn("GoogleInteractions.fromRequest")(function* (reque
 // =============================================================================
 // Stream Parsing
 // =============================================================================
-const metadata = (state: ParserState, step: OutputStep): ProviderMetadata => ({
+const metadata = (state: ParserState, step: OutputStep): NativeMetadata => ({
   [state.metadataKey]: { interactionSignature: step.signature },
 })
 const mapUsage = (usage: RawUsage | undefined, key: string, continued: ParserState["continuedUsage"]) => {
@@ -546,7 +539,7 @@ const mapUsage = (usage: RawUsage | undefined, key: string, continued: ParserSta
       ? ProviderShared.totalTokens(input, output, undefined)
       : (usage?.total_tokens ?? undefined),
     // Keep re-billed input in provider metadata, separate from the logical call's input.
-    providerMetadata: {
+    native: {
       [key]: continued.length
         ? {
             total_input_tokens: sum((hop) => hop.total_input_tokens),
@@ -588,10 +581,10 @@ const onStart = Effect.fnUntraced(function* (state: ParserState, index: number, 
     tools = ToolStream.start(tools, index, {
       id: step.id,
       name: step.name,
-      providerMetadata: metadata(state, step),
+      native: metadata(state, step),
       input: step.arguments && Object.keys(step.arguments).length ? encodeJson(step.arguments) : "",
     })
-    events.push(StreamEvent.toolInputStart({ id: step.id, name: step.name, providerMetadata: metadata(state, step) }))
+    events.push(StreamEvent.toolInputStart({ id: step.id, name: step.name, native: metadata(state, step) }))
   } else
     return yield* ProviderShared.eventError(ADAPTER, `Unsupported Interactions step: ${step.type}`, encodeJson(step))
   return [
@@ -633,7 +626,7 @@ const onDelta = Effect.fnUntraced(function* (state: ParserState, index: number, 
       {
         ...state,
         steps: { ...state.steps, [index]: next },
-        tools: tool ? { ...state.tools, [index]: { ...tool, providerMetadata: metadata(state, next) } } : state.tools,
+        tools: tool ? { ...state.tools, [index]: { ...tool, native: metadata(state, next) } } : state.tools,
       },
       events,
     ] satisfies StepResult
@@ -782,7 +775,7 @@ const step = Effect.fnUntraced(function* (state: ParserState, event: Event | Nex
               : "stop",
         raw: interaction.status,
         usage: mapUsage(interaction.usage ?? state.usage, state.metadataKey, state.continuedUsage),
-        providerMetadata: { [state.metadataKey]: { interactionId: interaction.id } },
+        native: { [state.metadataKey]: { interactionId: interaction.id } },
       })
       return [{ ...state, lifecycle, tools: pending.tools }, events] satisfies StepResult
     }
@@ -814,7 +807,7 @@ export const transport: Transport<Body, Prepared, Event | NextRequest> = {
   prepare: (input) => sse.prepare(input).pipe(Effect.map((http) => ({ http, input }))),
   execute: (prepared, request, runtime) =>
     Effect.gen(function* () {
-      const label = `${request.model.provider}/${request.model.route.id}`
+      const label = `${request.model.provider}/${request.model.api.name}`
       const raw = new WeakMap<object, string>()
       const respond = (
         execution: TransportExecution<string>,
@@ -971,8 +964,8 @@ export const protocol = Protocol.make({
   stream: {
     event: Schema.Union([Schema.instanceOf(NextRequest), Schema.toType(Event), WireEvent]),
     initial: (request): ParserState => ({
-      route: `${request.model.provider}/${request.model.route.id}`,
-      metadataKey: request.model.route.providerMetadataKey ?? request.model.provider,
+      route: `${request.model.provider}/${request.model.api.name}`,
+      metadataKey: Api.record(request.model.api).metadataKey ?? request.model.provider,
       lifecycle: Lifecycle.initial(),
       hop: 0,
       hasToolCalls: false,
@@ -986,16 +979,6 @@ export const protocol = Protocol.make({
       event.event_type === "interaction.completed" &&
       event.interaction.status !== CONTINUATION,
   },
-})
-
-export const route = Route.make({
-  id: ADAPTER,
-  provider: "google",
-  providerMetadataKey: "google",
-  protocol,
-  endpoint: Endpoint.path("/interactions", { baseURL: DEFAULT_BASE_URL }),
-  auth: Auth.none,
-  transport,
 })
 
 /** The Google Interactions API, which any host binds with its own base URL and auth. */

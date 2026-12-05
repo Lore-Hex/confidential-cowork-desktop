@@ -326,6 +326,9 @@ describe("LocationServiceMap", () => {
           if (entry.level === "WARN") warnings.push(entry.message)
         })
         return Effect.gen(function* () {
+          // Establish clock control before real filesystem setup can trigger the
+          // test clock's inactivity warning; keep shutdown warning assertions exact.
+          yield* TestClock.adjust("0 millis")
           const dir = yield* tmpdirScoped()
           const ref = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const locations = yield* LocationServiceMap.Service

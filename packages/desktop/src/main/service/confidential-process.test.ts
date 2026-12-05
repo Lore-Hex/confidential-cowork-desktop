@@ -16,6 +16,7 @@ test("owned runtime receives only local capabilities and shuts down on its lease
     ],
     { TRCC_CONFIG: "local-capability-only" },
   )
+
   try {
     const data = await (await fetch(runtime.url)).json()
     expect(data.secret).toBe(runtime.password)
@@ -25,6 +26,7 @@ test("owned runtime receives only local capabilities and shuts down on its lease
   } finally {
     await runtime.stop()
   }
+
   await runtime.stop()
   await expect(fetch(runtime.url)).rejects.toThrow()
 })

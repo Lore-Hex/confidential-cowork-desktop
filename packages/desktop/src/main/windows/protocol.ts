@@ -119,6 +119,7 @@ async function serve(request: Request, rendererRoot: string) {
 
   try {
     const range = request.headers.get("range")
+
     // Only this main-process, root-checked file read uses the asset session. No window uses it.
     const response = await session.fromPartition("cowork-assets").fetch(pathToFileURL(file).toString(), {
       headers: range ? { range } : undefined,

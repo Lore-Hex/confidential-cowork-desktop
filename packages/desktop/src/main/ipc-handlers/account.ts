@@ -12,12 +12,15 @@ export const accountHandlers = AccountRpcs.toLayer(
     const lifecycle = yield* ApplicationLifecycle.Service
     const account = confidentialAccount()
     const handoff = yield* IpcPortHandoff
+
     const checked = <A, E, R>(context: RpcContext, run: Effect.Effect<A, E, R>) =>
       Effect.sync(() => {
         const contents = sender(handoff, context)
         const win = BrowserWindow.fromWebContents(contents)
+
         if (!win || win.isDestroyed() || !isRendererUrl(contents.getURL())) throw new Error("Invalid account caller")
       }).pipe(Effect.andThen(run))
+
     return AccountRpcs.of({
       AccountStatus: (_, context) =>
         checked(

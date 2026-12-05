@@ -8,9 +8,11 @@ import { CredentialVault } from "./credential-vault"
 test("a fresh profile does not open the OS key store before sign-in", async () => {
   const root = await mkdtemp(join(tmpdir(), "trusted-cowork-empty-vault-"))
   let accesses = 0
+
   const vault = new CredentialVault(join(root, "missing"), {
     isEncryptionAvailable: () => {
       accesses++
+
       return false
     },
     encryptString: () => {
@@ -20,6 +22,7 @@ test("a fresh profile does not open the OS key store before sign-in", async () =
       throw new Error("unexpected decryption")
     },
   })
+
   try {
     expect(await vault.hasKey()).toBe(false)
     expect(accesses).toBe(0)
@@ -32,20 +35,24 @@ test("vault persists ciphertext with owner-only access, rotates, and deletes", a
   const root = await mkdtemp(join(tmpdir(), "trusted-cowork-vault-"))
   const file = join(root, "credential")
   const secret = randomBytes(32)
+
   const vault = new CredentialVault(file, {
     isEncryptionAvailable: () => true,
     encryptString(value) {
       const iv = randomBytes(12)
       const cipher = createCipheriv("aes-256-gcm", secret, iv)
       const encrypted = Buffer.concat([cipher.update(value), cipher.final()])
+
       return Buffer.concat([iv, cipher.getAuthTag(), encrypted])
     },
     decryptString(value) {
       const cipher = createDecipheriv("aes-256-gcm", secret, value.subarray(0, 12))
       cipher.setAuthTag(value.subarray(12, 28))
+
       return Buffer.concat([cipher.update(value.subarray(28)), cipher.final()]).toString()
     },
   })
+
   try {
     expect(await vault.hasKey()).toBe(false)
     await vault.save("sk-tr-first-valid-test-key")
@@ -75,6 +82,7 @@ test("plaintext OS fallback and unavailable encryption are rejected", async () =
         throw new Error("must not decrypt")
       },
     })
+
     await expect(vault.save("sk-tr-first-valid-test-key")).rejects.toThrow("Unlock")
   }
 })
