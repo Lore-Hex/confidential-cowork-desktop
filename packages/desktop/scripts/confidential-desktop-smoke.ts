@@ -54,9 +54,8 @@ try {
   assert.deepEqual(blocked, [true, true, true, true])
   console.log("PASS: desktop sign-in renders, API-key fallback opens, renderer network stays restricted")
 } finally {
-  // The first user quit now opens a background-service notice. This temporary
-  // smoke profile uses normal OS shutdown instead; interactive quit is a separate gate.
-  app.process().kill("SIGTERM")
-  await app.close()
+  const closed = app.waitForEvent("close", { timeout: 30_000 })
+  await app.evaluate(({ app }) => { setImmediate(() => app.quit()) })
+  await closed
   await rm(root, { recursive: true, force: true })
 }
