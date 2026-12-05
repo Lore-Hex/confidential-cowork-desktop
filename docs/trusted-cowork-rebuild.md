@@ -106,3 +106,13 @@ override isolation and tool approval; this is not live encrypted inference.
 The models.dev refresh passed validation, v1 compatibility and all 29 focused
 tests. Its full core suite passed 1,005 tests with one existing case-variant
 fixture failure on the case-insensitive macOS filesystem.
+
+Release follow-up: the fresh-profile window smoke now uses bounded native
+`app.quit()` and passed, including cleanup. Playwright close and the intermediate
+signal workaround did not reliably finish; those are not successful quit gates.
+The full local core run was interrupted after a clock-warning assertion failure
+and stalled progress. Initializing the test clock before filesystem setup fixes
+that assertion without changing its expected warnings. Both warning cases and
+the boot-shutdown case pass in a targeted run (3 passed); the complete location
+suite also encountered a separate two-second boot-shutdown timeout (22 passed,
+1 failed). Full current-source CI and signed/live release gates remain required.
