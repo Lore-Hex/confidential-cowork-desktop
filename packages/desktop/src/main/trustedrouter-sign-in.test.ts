@@ -5,6 +5,7 @@ import { TrustedRouterSignIn } from "./trustedrouter-sign-in"
 test("browser sign-in checks state, exchanges S256 through SDK, and saves only the key", async () => {
   let challenge = ""
   const saved: unknown[] = []
+
   const flow = new TrustedRouterSignIn({
     port: 0,
     openBrowser: async (value) => {
@@ -27,18 +28,21 @@ test("browser sign-in checks state, exchanges S256 through SDK, and saves only t
       expect(body.code).toBe("authorized-code")
       expect(body.code_challenge_method).toBe("S256")
       expect(createHash("sha256").update(body.code_verifier).digest("base64url")).toBe(challenge)
+
       return Response.json({ key: "sk-tr-test-key-value12345678", data: {} })
     },
     saveKey: async (key) => {
       saved.push(key)
     },
   })
+
   await flow.start()
   expect(saved).toEqual(["sk-tr-test-key-value12345678"])
 })
 
 test("cancelled sign-in never exchanges or persists keys", async () => {
   let calls = 0
+
   const flow = new TrustedRouterSignIn({
     port: 0,
     openBrowser: async () => {
@@ -46,18 +50,21 @@ test("cancelled sign-in never exchanges or persists keys", async () => {
     },
     fetch: async () => {
       calls++
+
       return Response.json({})
     },
     saveKey: async () => {
       calls++
     },
   })
+
   await expect(flow.start()).rejects.toThrow("Sign-in could not be completed")
   expect(calls).toBe(0)
 })
 
 test("concurrent sign-ins share one browser flow", async () => {
   let opened = 0
+
   const flow = new TrustedRouterSignIn({
     port: 0,
     timeoutMs: 25,
@@ -68,6 +75,7 @@ test("concurrent sign-ins share one browser flow", async () => {
       throw new Error("must not save")
     },
   })
+
   const first = flow.start()
   expect(flow.start()).toBe(first)
   await expect(first).rejects.toThrow()

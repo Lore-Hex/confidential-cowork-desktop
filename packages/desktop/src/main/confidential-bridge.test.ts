@@ -4,15 +4,19 @@ for (const endpoint of ["chat/completions", "responses"]) {
   for (const status of [429, 502, 503, 504]) {
     test(`${endpoint} HTTP ${status} stays on the confidential host without retry`, async () => {
       const urls: string[] = []
+
       const bridge = await startConfidentialBridge({
         readKey: async () => "test-secret",
         fetch: async (input, init) => {
           urls.push(String(input))
           expect(init?.redirect).toBe("error")
+
           if (String(input).endsWith("/models?include=endpoints")) return Response.json({ data: [] })
+
           return Response.json({ error: { code: "unavailable", message: "private upstream content" } }, { status })
         },
       })
+
       try {
         const response = await fetch(`${bridge.url}/${endpoint}`, {
           method: "POST",
@@ -22,6 +26,7 @@ for (const endpoint of ["chat/completions", "responses"]) {
             ...(endpoint === "responses" ? { input: "test" } : { messages: [] }),
           }),
         })
+
         expect(response.status).toBe(status)
         expect(await response.text()).not.toContain("private upstream content")
         expect(urls).toEqual([
@@ -34,6 +39,7 @@ for (const endpoint of ["chat/completions", "responses"]) {
     })
   }
 }
+
 import { boundedJSON, startConfidentialBridge } from "./confidential-bridge"
 
 test("catalog explicitly requests endpoint details for named confidential models", async () => {
@@ -43,6 +49,7 @@ test("catalog explicitly requests endpoint details for named confidential models
     },
     fetch: async (input) => {
       const url = new URL(String(input))
+
       return Response.json({
         data: [
           {
@@ -50,9 +57,8 @@ test("catalog explicitly requests endpoint details for named confidential models
             trustedrouter: {
               supports_chat: true,
               route_kind: "model",
-              ...(url.searchParams.get("include") === "endpoints"
-                ? {
-                    endpoints: [
+              endpoints: url.searchParams.get("include") === "endpoints"
+                ? [
                       {
                         usage_type: "Credits",
                         privacy_tier: 3,
@@ -60,15 +66,15 @@ test("catalog explicitly requests endpoint details for named confidential models
                         provider_confidential_compute: true,
                         supported_parameters: ["tools"],
                       },
-                    ],
-                  }
-                : {}),
+                    ]
+                : undefined,
             },
           },
         ],
       })
     },
   })
+
   try {
     expect([...(await bridge.models())]).toContain("moonshotai/kimi-k3")
   } finally {
@@ -79,6 +85,7 @@ test("catalog explicitly requests endpoint details for named confidential models
 test("bounded upstream JSON accepts valid data and cancels oversized bodies", async () => {
   expect(await boundedJSON(Response.json({ ok: true }), 32)).toEqual({ ok: true })
   let cancelled = false
+
   const response = new Response(
     new ReadableStream({
       pull(controller) {
@@ -89,17 +96,20 @@ test("bounded upstream JSON accepts valid data and cancels oversized bodies", as
       },
     }),
   )
+
   await expect(boundedJSON(response, 32)).rejects.toThrow("too large")
   expect(cancelled).toBe(true)
 })
 
 test("SDK bridge preserves streams and tools while enforcing privacy", async () => {
-  const requests: { url: string; body: Record<string, unknown>; authorization: string | null }[] = []
+  const requests: { url: string; body: Record<string, import("effect/Schema").Json>; authorization: string | null }[] = []
+
   const bridge = await startConfidentialBridge({
     readKey: async () => "real-secret",
     fetch: async (input, init) => {
       const url = String(input)
       expect(new URL(url).origin).toBe("https://api.confidential.trustedrouter.com")
+
       if (url.endsWith("/models?include=endpoints")) return Response.json({ data: [] })
       requests.push({
         url,
@@ -107,11 +117,13 @@ test("SDK bridge preserves streams and tools while enforcing privacy", async () 
         authorization: new Headers(init?.headers).get("authorization"),
       })
       expect(init?.redirect).toBe("error")
+
       return new Response('data: {"choices":[{"delta":{"tool_calls":[{"id":"call_1"}]}}]}\n\ndata: [DONE]\n\n', {
         headers: { "Content-Type": "text/event-stream" },
       })
     },
   })
+
   try {
     const response = await fetch(`${bridge.url}/chat/completions`, {
       method: "POST",
@@ -123,6 +135,7 @@ test("SDK bridge preserves streams and tools while enforcing privacy", async () 
         provider: { data_collection: "allow" },
       }),
     })
+
     expect(response.status).toBe(200)
     expect(await response.text()).toContain("call_1")
     expect(requests).toHaveLength(1)
@@ -137,14 +150,17 @@ test("SDK bridge preserves streams and tools while enforcing privacy", async () 
 
 test("unauthorized, cross-origin and oversized calls cannot reach inference", async () => {
   let reads = 0
+
   const bridge = await startConfidentialBridge({
     maxBytes: 32,
     readKey: async () => {
       reads++
+
       return "secret"
     },
     fetch: async () => Response.json({ data: [] }),
   })
+
   try {
     expect((await fetch(`${bridge.url}/models`)).status).toBe(401)
     expect(
@@ -168,17 +184,21 @@ test("upstream failure body cannot leak credentials or prompt content", async ()
     readKey: async () => "secret",
     fetch: async (input) => {
       expect(new URL(String(input)).origin).toBe("https://api.confidential.trustedrouter.com")
+
       if (String(input).endsWith("/models?include=endpoints")) return Response.json({ data: [] })
       expect(String(input)).toBe("https://api.confidential.trustedrouter.com/v1/responses")
+
       return new Response("secret prompt", { status: 503 })
     },
   })
+
   try {
     const response = await fetch(`${bridge.url}/responses`, {
       method: "POST",
       headers: { authorization: `Bearer ${bridge.token}` },
       body: JSON.stringify({ model: "nyte/confidential", input: "hi" }),
     })
+
     expect(response.status).toBe(503)
     expect(await response.text()).not.toContain("secret")
   } finally {
@@ -188,20 +208,24 @@ test("upstream failure body cannot leak credentials or prompt content", async ()
 
 test("network failures never fall back to another API host", async () => {
   const urls: string[] = []
+
   const bridge = await startConfidentialBridge({
     readKey: async () => "secret",
     fetch: async (input) => {
       urls.push(String(input))
+
       if (String(input).endsWith("/models?include=endpoints")) return Response.json({ data: [] })
       throw new TypeError("fetch failed")
     },
   })
+
   try {
     const response = await fetch(`${bridge.url}/chat/completions`, {
       method: "POST",
       headers: { authorization: `Bearer ${bridge.token}` },
       body: JSON.stringify({ model: "nyte/confidential", messages: [] }),
     })
+
     expect(response.status).toBe(502)
     expect(urls).toEqual([
       "https://api.confidential.trustedrouter.com/v1/models?include=endpoints",

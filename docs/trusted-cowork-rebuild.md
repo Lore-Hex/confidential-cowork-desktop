@@ -72,7 +72,7 @@ working alpha.5 production downloads until every applicable release gate passes.
 
 ## December 5 catalog integration
 
-The update incorporates models.dev PR 13539 at `ef4fbe0f` plus the reviewed local
+The update incorporates models.dev PR 13539 at `8ff6b237`, including the
 December 5 catalog refresh. The bundled snapshot replaces only the TrustedRouter
 provider with 190 entries (183 generated models and seven authored routes).
 `script/update-trustedrouter-catalog.ts` takes a generated models.dev v2 JSON file
@@ -97,3 +97,12 @@ The prior signed alpha.1 completed fresh-profile OAuth but live inference failed
 HTTP 402. That billing/admission cause remains unresolved. Neither this catalog
 update nor passing fake-provider tests proves that live release gate resolved.
 Alpha.2 is not signed or deployed; production alpha.5 remains unchanged.
+
+Local December 5 checks: 542 desktop tests passed with one Windows-only skip,
+all 37 workspace checks passed, and the new changed-file lint gate passed.
+The ARM CLI and Electron bundles built successfully. The compiled runtime smoke
+passed against a local fake provider, including model restriction, project
+override isolation and tool approval; this is not live encrypted inference.
+The models.dev refresh passed validation, v1 compatibility and all 29 focused
+tests. Its full core suite passed 1,005 tests with one existing case-variant
+fixture failure on the case-insensitive macOS filesystem.

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto"
 import { createServer } from "node:http"
 import { TrustedRouter } from "@lore-hex/trusted-router"
+import { Schema } from "effect"
 
 export class TrustedRouterSignIn {
   private pending?: Promise<void>
@@ -9,7 +10,7 @@ export class TrustedRouterSignIn {
   constructor(
     private readonly options: {
       openBrowser(url: string): Promise<void>
-      saveKey(key: unknown): Promise<void>
+      saveKey(key: string): Promise<void>
       fetch?: typeof fetch
       port?: number
       timeoutMs?: number
@@ -24,6 +25,7 @@ export class TrustedRouterSignIn {
       this.pending = undefined
       this.controller = undefined
     })
+
     return this.pending
   }
 
@@ -34,6 +36,7 @@ export class TrustedRouterSignIn {
 
   private async run(cancel: AbortSignal) {
     const signal = AbortSignal.any([cancel, AbortSignal.timeout(this.options.timeoutMs ?? 300_000)])
+
     const client = new TrustedRouter({
       controlBaseUrl: "https://trustedrouter.com/v1",
       maxRetries: 0,
@@ -44,7 +47,9 @@ export class TrustedRouterSignIn {
           signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         }),
     })
+
     const server = createServer()
+
     try {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject)
@@ -52,13 +57,17 @@ export class TrustedRouterSignIn {
       })
       signal.throwIfAborted()
       const address = server.address()
-      if (!address || typeof address === "string") throw new Error("Sign-in unavailable")
+
+      if (!address || Schema.is(Schema.String)(address)) throw new Error("Sign-in unavailable")
       const host = `127.0.0.1:${address.port}`
       const callback = new URL(`http://${host}/trcc/oauth`)
+
       const authorization = await new TrustedRouter({
         controlBaseUrl: "https://trustedrouter.com",
       }).createOAuthAuthorization({ callbackUrl: callback.href, keyLabel: "Trusted Cowork" })
+
       const expected = Buffer.from(authorization.state ?? "")
+
       const code = await new Promise<string>((resolve, reject) => {
         const abort = () => reject(new Error("Sign-in cancelled or timed out"))
         signal.addEventListener("abort", abort, { once: true })
@@ -70,6 +79,7 @@ export class TrustedRouterSignIn {
           response.setHeader("Content-Type", "text/plain; charset=utf-8")
           const url = URL.parse(request.url ?? "/", callback.origin)
           const state = Buffer.from(url?.searchParams.get("state") ?? "")
+
           if (
             consumed ||
             request.method !== "GET" ||
@@ -83,10 +93,13 @@ export class TrustedRouterSignIn {
             !timingSafeEqual(state, expected)
           ) {
             response.writeHead(400).end("Invalid sign-in callback")
+
             return
           }
+
           consumed = true
           const value = url.searchParams.get("code")
+
           if (
             url.searchParams.has("error") ||
             !value ||
@@ -95,21 +108,26 @@ export class TrustedRouterSignIn {
           ) {
             response.writeHead(400).end("Sign-in was not approved")
             reject(new Error("Sign-in was not approved"))
+
             return
           }
+
           response.end("Return to Trusted Cowork. You can close this tab.")
           signal.removeEventListener("abort", abort)
           resolve(value)
         })
         void this.options.openBrowser(authorization.url).catch(() => reject(new Error("Could not open browser")))
       })
+
       signal.throwIfAborted()
+
       const result = await client.exchangeOAuthKey({
         code,
         codeVerifier: authorization.codeVerifier,
         codeChallengeMethod: "S256",
         timeout: 15_000,
       })
+
       signal.throwIfAborted()
       await this.options.saveKey(result.key)
     } catch {

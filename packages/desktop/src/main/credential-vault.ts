@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { randomUUID } from "node:crypto"
+import { Schema } from "effect"
 
 export interface SecretEncryption {
   isEncryptionAvailable(): boolean
@@ -30,16 +31,20 @@ export class CredentialVault {
   async read() {
     const encrypted = await readFile(this.file)
     this.requireEncryption()
+
     return this.encryption.decryptString(encrypted)
   }
 
-  async save(value: unknown) {
-    if (typeof value !== "string" || !/^sk-tr-[A-Za-z0-9_-]{16,256}$/.test(value.trim()))
+  async save(value: string) {
+    const key = Schema.decodeUnknownSync(Schema.String)(value).trim()
+
+    if (!/^sk-tr-[A-Za-z0-9_-]{16,256}$/.test(key))
       throw new Error("Enter a valid TrustedRouter API key.")
     this.requireEncryption()
-    const encrypted = this.encryption.encryptString(value.trim())
+    const encrypted = this.encryption.encryptString(key)
     await mkdir(dirname(this.file), { recursive: true, mode: 0o700 })
     const temporary = `${this.file}.${randomUUID()}.tmp`
+
     try {
       await writeFile(temporary, encrypted, { mode: 0o600, flag: "wx" })
       await rename(temporary, this.file)
