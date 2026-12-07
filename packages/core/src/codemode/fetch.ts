@@ -245,7 +245,7 @@ const watch = (runID: string | undefined, target: Response, signal: AbortSignal)
 export const hasWatchedResponse = () => {
   for (const tracked of liveResponses.values()) {
     for (const entry of tracked) {
-      if (entry.ref.deref() !== undefined && liveBody(entry.target, entry.read)) return true
+      if (liveBody(entry.target, entry.read)) return true
     }
   }
   return false
