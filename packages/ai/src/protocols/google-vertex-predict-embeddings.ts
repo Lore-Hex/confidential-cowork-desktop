@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Api } from "../api.js"
 import { EmbeddingResponse, type EmbeddingRequest } from "../embedding.js"
-import { EmbeddingRoute } from "../route/embedding.js"
 import { MediaProtocol } from "../route/media-protocol.js"
 import { AIError, UnsupportedOperationError, Usage, mergeJsonRecords } from "../schema/index.js"
 import type { TaskType } from "./google-embed-content.js"
@@ -45,7 +44,7 @@ const fromRequest = Effect.fn("GoogleVertexPredictEmbeddings.fromRequest")(funct
       reason: new UnsupportedOperationError({
         operation: "embedding.media",
         provider: request.model.provider,
-        route: request.model.route.id,
+        route: request.model.api.name,
         message: `${request.model.id} on Vertex :predict embeds text only; use gemini-embedding-2 for media values`,
       }),
     })
@@ -73,12 +72,11 @@ const fromRequest = Effect.fn("GoogleVertexPredictEmbeddings.fromRequest")(funct
   )
 })
 
-const decodeDocument = MediaProtocol.identity({ id: ID, name: NAME, provider: "google-vertex" }).decodeJson(Response)
+const route = MediaProtocol.identity({ id: ID, name: NAME, provider: "google-vertex" })
+const decodeDocument = route.decodeJson(Response)
 
-export const protocol = EmbeddingRoute.protocol({
-  id: ID,
-  name: NAME,
-  body: { from: fromRequest },
+export const protocol: Api.Embedding["protocol"] = MediaProtocol.inline(route, {
+  body: { from: (request) => fromRequest(request).pipe(Effect.map((body) => MediaProtocol.json(body))) },
   response: {
     decode: Effect.fn("GoogleVertexPredictEmbeddings.decodeResponse")(function* (response, context) {
       const output = yield* decodeDocument(response)
@@ -90,7 +88,7 @@ export const protocol = EmbeddingRoute.protocol({
           ? new Usage({ inputTokens: tokens.reduce((sum, count) => sum + count, 0) })
           : undefined,
         native: {
-          [context.metadataKey]: {
+          [MediaProtocol.metadataKey(context.request.model)]: {
             statistics,
             ...(output.value.metadata === undefined ? {} : { metadata: output.value.metadata }),
           },

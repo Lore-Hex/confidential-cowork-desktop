@@ -1,7 +1,6 @@
 import { Tool } from "@opencode/schema/tool"
 import { Effect, Option, Predicate, Schema, SchemaGetter, SchemaTransformation } from "effect"
 import { Headers, HttpClientRequest } from "effect/http"
-import { Api } from "../api.js"
 import { Media } from "../media.js"
 import {
   InvalidProviderOutputError,
@@ -9,10 +8,8 @@ import {
   UnsupportedOperationError,
   AIError,
   AssistantMessage,
-  type LanguageModel,
   type LLMRequest,
   SystemMessage,
-  ToolDefinition,
   ToolMessage,
   type ContentPart,
   MediaPart,
@@ -27,11 +24,13 @@ import {
 } from "../schema/index.js"
 import { Json, decodeJson, encodeJson } from "../utils/json.js"
 import { isRecord } from "../utils/record.js"
-import { foldTools, toolsUpdate, withdrawnTools } from "../tool-updates.js"
+import { flattenTools, foldTools, toolsUpdate, withdrawnTools } from "../tool-updates.js"
 export { Json, decodeJson, encodeJson, isRecord }
+export { flattenTools }
 
 const isJson = Schema.is(Schema.Json)
 export const JsonObject = Schema.Record(Schema.String, Schema.Unknown)
+export type JsonObject = typeof JsonObject.Type
 export const optionalArray = <const S extends Schema.Top>(schema: S) => Schema.optional(Schema.Array(schema))
 export const optionalNull = <const S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema))
 /** Optional provider field where an explicit `null` means absent, so decoding never yields `null`. */
@@ -411,21 +410,6 @@ export const unsupportedOperation = (input: {
   })
 
 /**
- * Lower namespaces to flat definitions for protocols without a native
- * namespace construct. Leaf names join their namespace path with `_` because
- * `.` is not broadly accepted in provider tool names. A no-op on tools `flattenRequest` already flattened; adapters call
- * it to type their tools.
- */
-export const flattenTools = (tools: ReadonlyArray<ToolEntry>, path: ReadonlyArray<string> = []) => {
-  const flat = tools.flatMap((tool): ReadonlyArray<ToolDefinition> => {
-    if (tool.type === "namespace") return flattenTools(tool.tools, [...path, tool.name])
-    if (path.length === 0) return [tool]
-    return [new ToolDefinition({ ...tool, name: [...path, tool.name].join("_") })]
-  })
-  return [...new Map(flat.map((tool) => [tool.name, tool])).values()]
-}
-
-/**
  * The request as a protocol without native namespaces sees it: tools, tool updates, past calls and a forced choice all
  * use flattened names. `Protocol.make` applies it before `body.from` for such protocols, so adapters only see flat
  * requests.
@@ -524,7 +508,7 @@ const formatContentTypes = (types: ReadonlyArray<ContentType>) => {
 export const supportsContent = <const Type extends ContentType>(
   part: ContentPart,
   types: ReadonlyArray<Type>,
-): part is Extract<ContentPart, { readonly type: Type }> => (types as ReadonlyArray<ContentType>).includes(part.type)
+): part is Extract<ContentPart, { readonly type: Type }> => types.some((type) => type === part.type)
 
 export const unsupportedContent = (
   route: string,
@@ -572,14 +556,9 @@ const buildJsonPost = (
  * send JSON with a stale content type. The body is passed pre-encoded so
  * routes can choose between
  * `Schema.encodeSync(payload)` and `ProviderShared.encodeJson(payload)`.
- * A `zstd` or `gzip` encoding compresses the body and sets `content-encoding`;
+ * A `zstd` or `gzip` encoding compresses the body off the JS event loop via async `node:zlib`, so large
+ * multimodal payloads do not stall concurrent sessions, PTYs, or UI streams, and sets `content-encoding`;
  * it falls back to plain JSON when the runtime has no zlib.
- */
-export const jsonPost = (input: JsonPostInput) => buildJsonPost(input, compressBody(input.body, input.encoding))
-
-/**
- * Effectful variant of `jsonPost` that runs gzip/zstd compression off the JS event loop via async `node:zlib`
- * so large multimodal payloads do not stall concurrent sessions, PTYs, or UI streams.
  */
 export const jsonPostEffect = (input: JsonPostInput) =>
   Effect.map(compressBodyAsync(input.body, input.encoding), (compressed) => buildJsonPost(input, compressed))
@@ -587,25 +566,13 @@ export const jsonPostEffect = (input: JsonPostInput) =>
 const fastGzipThreshold = 2 * 1024 * 1024
 const gzipOptions = (text: string) => (text.length > fastGzipThreshold ? { level: 1 } : {})
 
-function compressBody(text: string, encoding: RequestEncoding | undefined) {
-  if (encoding === undefined || encoding === "none") return undefined
-  // Looked up at call time instead of imported: a runtime without node:zlib or its zstd export
-  // (browsers, older Node, some workerd setups) sends plain JSON rather than failing to load this module.
-  const zlib = globalThis.process?.getBuiltinModule?.("node:zlib")
-  try {
-    const body = encoding === "zstd" ? zlib?.zstdCompressSync?.(text) : zlib?.gzipSync(text, gzipOptions(text))
-    return body && { encoding, body }
-  } catch {
-    // Compression is an optimization, so a failure sends plain JSON instead of failing the request.
-    return undefined
-  }
-}
-
 function compressBodyAsync(
   text: string,
   encoding: RequestEncoding | undefined,
 ): Effect.Effect<{ readonly encoding: RequestEncoding; readonly body: Uint8Array } | undefined> {
   if (encoding === undefined || encoding === "none") return Effect.succeed(undefined)
+  // Looked up at call time instead of imported: a runtime without node:zlib or its zstd export
+  // (browsers, older Node, some workerd setups) sends plain JSON rather than failing to load this module.
   const zlib = globalThis.process?.getBuiltinModule?.("node:zlib")
   if (!zlib) return Effect.succeed(undefined)
   return Effect.callback((resume) => {
@@ -625,12 +592,6 @@ function compressBodyAsync(
       resume(Effect.succeed(undefined))
     }
   })
-}
-
-/** The model's base URL once it is read; protocols see requests whose model URL is resolved. */
-export const baseURL = (model: LanguageModel) => {
-  const url = Api.record(model.api).baseURL
-  return typeof url === "string" ? url : undefined
 }
 
 export * as ProviderShared from "./shared.js"

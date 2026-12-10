@@ -1,3 +1,4 @@
+import { internal } from "../../src/api-internal.js"
 import { describe, expect } from "bun:test"
 import { Effect } from "effect"
 import { ai, StreamEvent, Message } from "../../src/effect.js"
@@ -16,7 +17,7 @@ for (const model of [
     "example-model",
   ),
 ]) {
-  describe(`${model.api.protocol.id} message replay`, () => {
+  describe(`${internal(model.api).protocol.id} message replay`, () => {
     const key = model.api.metadataKey ?? "openresponses"
 
     it.effect("marks assistant text completed regardless of stored status", () =>
@@ -145,7 +146,7 @@ describe("Responses replay of commentary after a tool call in the same turn", ()
     [OpenAI.openai({ apiKey: "test-key" }).model("gpt-6.1"), true],
     [compatible.model("example-model"), true],
   ] as const) {
-    it.effect(`${keepsPhase ? "keeps" : "drops"} the phase for ${model.api.protocol.id} ${model.id}`, () =>
+    it.effect(`${keepsPhase ? "keeps" : "drops"} the phase for ${internal(model.api).protocol.id} ${model.id}`, () =>
       Effect.gen(function* () {
         const key = model.api.metadataKey ?? "openresponses"
         const prepared = yield* compileRequest(
@@ -181,7 +182,7 @@ describe("Responses replay of commentary after a tool call in the same turn", ()
             status: "completed",
             content: [{ type: "output_text", text: "Reading the schematic." }],
           },
-          { type: "function_call", id: "fc_call_a", call_id: "call_a", name: "execute", arguments: "{}" },
+          { type: "function_call", id: "fc_call_a", call_id: "call_a", name: "execute", arguments: "{}", status: "completed" },
           {
             type: "message",
             role: "assistant",
@@ -190,7 +191,7 @@ describe("Responses replay of commentary after a tool call in the same turn", ()
             status: "completed",
             content: [{ type: "output_text", text: "Checking the fillet." }],
           },
-          { type: "function_call", id: "fc_call_b", call_id: "call_b", name: "execute", arguments: '{"code":"1"}' },
+          { type: "function_call", id: "fc_call_b", call_id: "call_b", name: "execute", arguments: '{"code":"1"}', status: "completed" },
           { type: "function_call_output", call_id: "call_a", output: "Bad input" },
           { type: "function_call_output", call_id: "call_b", output: "1" },
         ])

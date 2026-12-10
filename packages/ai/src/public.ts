@@ -12,7 +12,6 @@ export {
   RequestEncoding,
   ReasoningEfforts,
   ReasoningEffort,
-  LanguageModelCompatibility,
   LanguageModel,
   LanguageModelSchema,
   CacheTTL,
@@ -24,7 +23,6 @@ export {
   TextPart,
   MediaPart,
   ToolResultValue,
-  ToolOutput,
   ToolCallPart,
   ToolResultPart,
   ReasoningPart,
@@ -74,6 +72,7 @@ export {
   RateLimitError,
   QuotaExceededError,
   ContentPolicyError,
+  AnswerCutOffError,
   ProviderInternalError,
   TransportType,
   TransportOperation,
@@ -81,13 +80,19 @@ export {
   InvalidProviderOutputError,
   UnknownProviderError,
   TimeoutError,
+  JobIncompleteError,
   AIErrorReason,
   AIError,
+  isRetryable,
+  isContextOverflow,
 } from "./schema/index.js"
 export type {
   BaseRequest,
+  LanguageModelCompatibility,
+  ModelOptions,
   AIErrorDetails,
   AIErrorKind,
+  TimeoutScope,
   Capabilities,
   ContentPartInput,
   DeprecatedNative,
@@ -96,7 +101,7 @@ export type {
   RequestHttpOptions,
   RequestOptions,
   LanguageModelInput,
-  LanguageModelNativeOptions,
+  NativeOptionsOf,
   LLMRequest,
   MediaPartInput,
   RequestTimeout,
@@ -109,20 +114,20 @@ export type {
   TransportOptions,
   UsageInput,
 } from "./schema/index.js"
-export { ImageAspectRatio, ImageEvent, ImageModel, ImageModelSchema, ImageResponse } from "./image.js"
+export { ImageAspectRatio, ImageEvent, ImageModelSchema, ImageResponse } from "./image.js"
 export type {
   ImageJob,
-  ImageModelOptions,
+  ImageModel,
   ImageOptions,
   ImageRequest,
   ImageRequestInput,
   ImageResolution,
   ImageStatus,
 } from "./image.js"
-export { VideoAspectRatio, VideoEvent, VideoModel, VideoModelSchema, VideoResponse } from "./video.js"
+export { VideoAspectRatio, VideoEvent, VideoModelSchema, VideoResponse } from "./video.js"
 export type {
   VideoJob,
-  VideoModelOptions,
+  VideoModel,
   VideoOptions,
   VideoRequest,
   VideoRequestInput,
@@ -136,8 +141,6 @@ export {
   DecisionAnswer,
   DecisionJsonPart,
   DecisionMediaPart,
-  DecisionModel,
-  DecisionModelCompatibility,
   DecisionModelSchema,
   DecisionPart,
   DecisionQuestion,
@@ -155,7 +158,8 @@ export type {
   DecisionAnswersFor,
   DecisionInput,
   DecisionMediaPartInput,
-  DecisionModelOptions,
+  DecisionModel,
+  DecisionModelCompatibility,
   DecisionOptions,
   DecisionPartInput,
   DecisionQuestions,
@@ -163,20 +167,19 @@ export type {
   DecisionRequestInput,
   DecisionResponseFor,
 } from "./decision.js"
-export { EmbeddingModel, EmbeddingModelSchema, EmbeddingResponse, EmbeddingValue } from "./embedding.js"
+export { EmbeddingModelSchema, EmbeddingResponse, EmbeddingValue } from "./embedding.js"
 export type {
   EmbeddingInputType,
-  EmbeddingModelOptions,
+  EmbeddingModel,
   EmbeddingOptions,
   EmbeddingRequest,
   EmbeddingRequestInput,
   EmbeddingValueInput,
 } from "./embedding.js"
-export { SpeechEvent, SpeechModel, SpeechModelSchema, SpeechResponse, SpeechTimestamp, SpeechVoice } from "./speech.js"
-export type { SpeechFormat, SpeechModelOptions, SpeechOptions, SpeechRequest, SpeechRequestInput } from "./speech.js"
+export { SpeechEvent, SpeechModelSchema, SpeechResponse, SpeechTimestamp, SpeechVoice } from "./speech.js"
+export type { SpeechFormat, SpeechModel, SpeechOptions, SpeechRequest, SpeechRequestInput } from "./speech.js"
 export {
   TranscriptionEvent,
-  TranscriptionModel,
   TranscriptionModelSchema,
   TranscriptionResponse,
   TranscriptionSegment,
@@ -185,14 +188,18 @@ export {
 } from "./transcription.js"
 export type {
   TranscriptionJob,
-  TranscriptionModelOptions,
+  TranscriptionModel,
   TranscriptionOptions,
   TranscriptionRequest,
   TranscriptionRequestInput,
   TranscriptionStatus,
 } from "./transcription.js"
-export { Media } from "./media.js"
-export type { Reason as GenerationReason, Status as GenerationStatus } from "./generation.js"
+export type { Model } from "./model.js"
+export type { CompactionCapability } from "./api.js"
+export type { AuthSource } from "./auth-source.js"
+export { Secret } from "./secret.js"
+export type { ApiKeyInput } from "./secret.js"
+export type { JobOptions, Status as GenerationStatus } from "./generation.js"
 export type {
   ExecutableTool,
   Tool,

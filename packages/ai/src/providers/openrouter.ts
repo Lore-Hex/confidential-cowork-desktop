@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { gatewayCache } from "../cache-policy.js"
 import { Api } from "../api.js"
 import { OpenAIChat } from "../protocols/openai-chat.js"
 import { OpenAIEmbeddings } from "../protocols/openai-embeddings.js"
@@ -105,18 +106,9 @@ const Options = Schema.Struct({
 })
 const decodeOptions = Schema.decodeUnknownSync(Options)
 
-const OpenRouterBody = Schema.StructWithRest(
-  Schema.Struct({
-    ...OpenAIChat.bodyFields,
-    ...Options.fields,
-    usage: Schema.optional(JsonObject),
-  }),
-  [JsonObject],
-)
 const protocol = Protocol.make({
   id: "openrouter-chat",
   body: {
-    schema: OpenRouterBody,
     from: (request) =>
       OpenAIChat.fromRequest(request, {
         cacheControl: cacheControl(),
@@ -192,16 +184,11 @@ const sharedOptions = (known: typeof SharedOptions.Type) => ({
   ...(known.user !== undefined ? { user: known.user } : {}),
 })
 
-const OpenRouterResponsesBody = Schema.Struct({
-  ...OpenResponses.OpenResponsesBody.fields,
-  ...SharedOptions.fields,
-})
-type OpenRouterResponsesBody = Schema.Schema.Type<typeof OpenRouterResponsesBody>
+type OpenRouterResponsesBody = OpenResponses.OpenResponsesBody & ReturnType<typeof sharedOptions>
 
 const responsesProtocol = Protocol.make({
   id: "openrouter-responses",
   body: {
-    schema: OpenRouterResponsesBody,
     from: (request) =>
       OpenResponses.fromRequest(request).pipe(
         Effect.map((body) => ({ ...body, ...sharedOptions(decodeOptions(request.native ?? {})) })),
@@ -223,7 +210,9 @@ export const openrouter = Provider.make({
         protocol,
         path: OpenAIChat.PATH,
         framing: OpenAIChat.framing,
-      }).with<OpenRouterNativeOptionsInput>({ capabilities: { cache: { affinity: true } }, cachePolicy: "gateway" }),
+      }).with<OpenRouterNativeOptionsInput>({
+        capabilities: (modelID) => ({ cache: { affinity: true, explicit: gatewayCache(modelID) } }),
+      }),
       Api.http({
         name: "responses",
         kind: "language",

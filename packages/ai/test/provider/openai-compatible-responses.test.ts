@@ -1,3 +1,4 @@
+import { internal } from "../../src/api-internal.js"
 import { describe, expect } from "bun:test"
 import { Effect } from "effect"
 import { ai, StreamEvent, Media, Message, ToolDefinition } from "../../src/effect.js"
@@ -33,9 +34,9 @@ describe("Open Responses-compatible route", () => {
         api: {
           name: "responses",
           baseURL: "https://responses.example.test/v1",
-          path: "/responses",
         },
       })
+      expect(internal(prepared.model.api).path).toBe("/responses")
       expect(prepared.body).toEqual({
         model: "example-model",
         input: [
@@ -141,7 +142,7 @@ describe("Open Responses-compatible route", () => {
           role: "user",
           content: [{ type: "input_file", filename: "input.pdf", file_data: pdf }],
         },
-        { type: "function_call", call_id: "call_1", name: "read", arguments: "{}" },
+        { type: "function_call", call_id: "call_1", name: "read", arguments: "{}", status: "completed" },
         {
           type: "function_call_output",
           call_id: "call_1",
@@ -229,7 +230,7 @@ describe("Open Responses-compatible route", () => {
       )
 
       expect(prepared.body.input).toEqual([
-        { type: "function_call", call_id: "call_1", name: "crm_lookup", namespace: undefined, arguments: "{}" },
+        { type: "function_call", call_id: "call_1", name: "crm_lookup", namespace: undefined, arguments: "{}", status: "completed" },
         { type: "function_call_output", call_id: "call_1", output: "done" },
       ])
     }),
@@ -1040,6 +1041,7 @@ describe("Open Responses-compatible route", () => {
         ),
       )
 
+      expect(response.finish).toEqual({ reason: "content-filter", raw: "refusal" })
       expect(response.message.content).toEqual([
         {
           type: "text",

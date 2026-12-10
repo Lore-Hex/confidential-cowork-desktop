@@ -1,3 +1,5 @@
+import { resolve } from "../../src/route/credential.js"
+import { internal } from "../../src/api-internal.js"
 import { expect } from "bun:test"
 import { ConfigProvider, Effect } from "effect"
 import { Headers } from "effect/http"
@@ -9,6 +11,7 @@ import { compileRequest } from "../../src/route/client.js"
 import { it } from "../lib/effect.js"
 import { dynamicResponse } from "../lib/http.js"
 import { sseEvents } from "../lib/sse.js"
+import { session, unused } from "../lib/websocket.js"
 
 const tool = ToolDefinition.make({
   name: "lookup",
@@ -49,7 +52,7 @@ it.effect("ZAI owns standard and Coding Plan endpoints and bearer credentials", 
       expect(compiled.body.reasoning_effort).toBeUndefined()
       expect(compiled.body.reasoning).toBeUndefined()
       expect(compiled.body.output_config).toBeUndefined()
-      const headers = yield* item.model.api.auth.apply({
+      const headers = yield* resolve(internal(item.model.api).auth, item.model.auth).apply({
         request,
         method: "POST",
         url,
@@ -335,11 +338,10 @@ it.effect("ZAI Coding Responses uses HTTP with a supplied WebSocket executor", (
         model: ZAICodingPlan.zaiCodingPlan({ apiKey: "fixture" }).model("glm-5.3", { api: "responses" }),
         prompt: "Hello",
       }),
-      {
-        webSocket: { execute: () => Effect.die("Unexpected WebSocket") },
-      },
+      { webSocket: session },
     )
     .pipe(
+      Effect.provideContext(unused("Unexpected WebSocket")),
       Effect.provide(
         dynamicResponse((input) =>
           Effect.sync(() => {
