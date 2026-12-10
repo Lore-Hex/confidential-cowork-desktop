@@ -66,11 +66,13 @@ const MigrationStatus = lazy(() => import("./migration-status").then((module) =>
 
 export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   const [account, { refetch }] = createResource(accountApi.accountStatus)
+
   const platform = createDesktopPlatform(props.api, {
     id: props.api.getWindowID(),
     version: props.version,
     settingsWindow: false,
   })
+
   return (
     <Show when={!account.loading}>
       <Show

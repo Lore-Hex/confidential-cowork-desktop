@@ -5,6 +5,7 @@ import { join, resolve } from "node:path"
 import { _electron as electron } from "@playwright/test"
 
 const root = await mkdtemp(join(tmpdir(), "trusted-cowork-desktop-smoke-"))
+
 const app = await electron.launch({
   args: [resolve(".")],
   env: {
@@ -14,6 +15,7 @@ const app = await electron.launch({
   },
   timeout: 30_000,
 })
+
 try {
   const page = await app.firstWindow()
   await page.getByRole("button", { name: "Sign in with TrustedRouter", exact: true }).waitFor({ timeout: 30_000 })
@@ -33,8 +35,10 @@ try {
   await page.getByLabel("NYTE / TrustedRouter API key", { exact: true }).fill("test-only-not-a-real-key")
   assert.equal(await page.getByLabel("NYTE / TrustedRouter API key", { exact: true }).inputValue(), "test-only-not-a-real-key")
   assert.equal(await page.locator(".trcc-wordmark").innerText(), "NYTE")
+
   const blocked = await page.evaluate(async () => {
     const denied: boolean[] = []
+
     for (const url of ["https://example.com/", "file:///etc/hosts", "http://127.0.0.1:1/", "oc://extensions/test.js"]) {
       try {
         await fetch(url)
@@ -43,11 +47,15 @@ try {
         denied.push(true)
       }
     }
+
     return denied
   })
+
   assert.deepEqual(blocked, [true, true, true, true])
   console.log("PASS: desktop sign-in renders, API-key fallback opens, renderer network stays restricted")
 } finally {
-  await app.close()
+  const closed = app.waitForEvent("close", { timeout: 30_000 })
+  await app.evaluate(({ app }) => { setImmediate(() => app.quit()) })
+  await closed
   await rm(root, { recursive: true, force: true })
 }

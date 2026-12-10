@@ -7,6 +7,7 @@ import { useLanguage } from "@opencode/app/desktop"
 
 export function AccountBar() {
   const language = useLanguage()
+
   return (
     <header class="trcc-account-bar">
       <span>{language.t("cowork.name")}</span>
@@ -21,11 +22,14 @@ export function AccountSignIn(props: { onSignedIn(): void }) {
   const [error, setError] = createSignal("")
   const [key, setKey] = createSignal("")
   const [manual, setManual] = createSignal(false)
+
   async function submit(apiKey = false) {
     setBusy(true)
     setError("")
+
     try {
       if (apiKey) await accountApi.accountSaveKey(key())
+
       if (!apiKey) await accountApi.accountSignIn()
       setKey("")
       props.onSignedIn()
@@ -35,6 +39,7 @@ export function AccountSignIn(props: { onSignedIn(): void }) {
       setBusy(false)
     }
   }
+
   return (
     <main class="trcc-sign-in">
       <div class="trcc-account-content">

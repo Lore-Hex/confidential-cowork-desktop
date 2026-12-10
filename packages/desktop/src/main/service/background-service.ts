@@ -29,9 +29,11 @@ export const layer = Layer.effect(
     const account = confidentialAccount()
     const lock = Semaphore.makeUnsafe(1)
     let running: Awaited<ReturnType<typeof startConfidentialProcess>> | undefined
+
     const connect = lock.withPermit(
       Effect.gen(function* () {
         const resolved = yield* cli.resolve
+
         return yield* Effect.tryPromise(async () => {
           await running?.stop()
           const bridge = await account.bridge
@@ -43,10 +45,12 @@ export const layer = Layer.effect(
               confidentialRuntimeConfig(bridge.url, bridge.token, models),
             ),
           )
+
           return { url: running.url, password: running.password }
         })
       }),
     )
+
     const machine = yield* BackgroundServiceMachine.make({
       probe: Effect.succeed(undefined),
       ensure: () => connect,
@@ -57,6 +61,7 @@ export const layer = Layer.effect(
         getRendererWindows().forEach((win) => emitIpcEvent(win.webContents, event))
       },
     })
+
     // Never leave a credential-bearing daemon behind or adopt an unrelated user's daemon.
     const stop = lock.withPermit(
       Effect.promise(async () => {
@@ -65,8 +70,10 @@ export const layer = Layer.effect(
         running = undefined
       }),
     )
+
     const remove = yield* shutdown.add({ stop, resume: Effect.void })
     yield* Effect.addFinalizer(() => Effect.sync(remove).pipe(Effect.andThen(stop)))
+
     return Service.of({ connection: machine.connection, reconnect: machine.reconnect })
   }),
 )

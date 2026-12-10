@@ -2,6 +2,9 @@ export * as ConfidentialConfig from "./confidential.js"
 
 import { Schema } from "effect"
 import { Document, Info } from "@opencode/schema/config"
+import catalog from "./trustedrouter-catalog.json"
+
+const metadata: Record<string, { name: string; context: number; output: number }> = catalog
 
 const Input = Schema.Struct({
   baseURL: Schema.String,
@@ -58,9 +61,13 @@ export function document(value: string) {
             id,
             {
               modelID: id,
-              name: id === "nyte/confidential" ? "NYTE Confidential (automatic)" : id,
+              name: id === "nyte/confidential" ? "NYTE Confidential (automatic)" : (metadata[id]?.name ?? id),
               capabilities: { tools: true },
-              limit: { context: 32000, output: 8192 },
+              limit: {
+                context: metadata[id]?.context ?? 32000,
+                // A coding session need not reserve the model's entire output window.
+                output: Math.min(metadata[id]?.output ?? 8192, 8192),
+              },
             },
           ]),
         ),

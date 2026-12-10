@@ -9,6 +9,7 @@ let account: ReturnType<typeof create> | undefined
 function create() {
   const vault = new CredentialVault(join(app.getPath("userData"), "trustedrouter.credential"), safeStorage)
   const bridge = startConfidentialBridge({ readKey: () => vault.read() })
+
   const signIn = new TrustedRouterSignIn({
     openBrowser: (url) => shell.openExternal(url),
     saveKey: async (key) => {
@@ -16,10 +17,12 @@ function create() {
       await vault.save(key)
     },
   })
+
   return { vault, bridge, signIn }
 }
 
 export function confidentialAccount() {
   account ??= create()
+
   return account
 }

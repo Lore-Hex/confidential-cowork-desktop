@@ -8,14 +8,30 @@ const endpoint = {
   provider_confidential_compute: true,
   supported_parameters: ["tools"],
 }
+
 const model = (changes = {}) => ({
   id: "kimi/test",
   trustedrouter: { supports_chat: true, route_kind: "model", endpoints: [{ ...endpoint, ...changes }] },
 })
 
 describe("confidential model boundary", () => {
+  test("Inkling Mini requires a tool-capable confidential endpoint; Small chat-only stays excluded", () => {
+    const mini = "openuncensored/inkling-2-mini-uncensored"
+    const small = "benthecarman/inkling-2-small-uncensored"
+
+    const allowed = confidentialModels({ data: [
+      { ...model(), id: mini },
+      { ...model({ supported_parameters: ["max_tokens"] }), id: small },
+    ] })
+
+    expect(allowed.has(mini)).toBe(true)
+    expect(allowed.has(small)).toBe(false)
+    expect(confidentialRequest({ model: mini }, allowed).provider.min_privacy).toBe("confidential")
+    expect(() => confidentialRequest({ model: small }, allowed)).toThrow()
+  })
   test("NYTE default never permits standard routing aliases", () => {
     expect(CONFIDENTIAL_MODEL).toBe("nyte/confidential")
+
     for (const model of ["nyte/auto", "nyte/cheap", "trustedrouter/auto"])
       expect(() => confidentialRequest({ model }, new Set([CONFIDENTIAL_MODEL]))).toThrow()
   })
@@ -25,6 +41,7 @@ describe("confidential model boundary", () => {
   test("includes trusted tier-4 confidential tool models", () => {
     expect([...confidentialModels({ data: [model({ privacy_tier: 4 })] })]).toEqual([CONFIDENTIAL_MODEL, "kimi/test"])
   })
+
   for (const changes of [
     { provider_e2ee: false },
     { provider_confidential_compute: false },
@@ -35,6 +52,7 @@ describe("confidential model boundary", () => {
       expect([...confidentialModels({ data: [model({ privacy_tier: 4, ...changes })] })]).toEqual([CONFIDENTIAL_MODEL])
     })
   }
+
   for (const changes of [
     { usage_type: "BYOK" },
     { privacy_tier: 2 },
@@ -49,11 +67,13 @@ describe("confidential model boundary", () => {
       expect([...confidentialModels({ data: [model(changes)] })]).toEqual([CONFIDENTIAL_MODEL])
     })
   }
+
   test("fails closed on malformed catalog", () => {
     expect(() => confidentialModels({ error: "unavailable" })).toThrow()
   })
   test("enforces privacy even when request asks for weaker settings", () => {
     const tools = [{ type: "function", function: { name: "read_file" } }]
+
     const body = confidentialRequest(
       {
         model: CONFIDENTIAL_MODEL,
@@ -62,6 +82,7 @@ describe("confidential model boundary", () => {
       },
       new Set([CONFIDENTIAL_MODEL]),
     )
+
     expect(body.provider).toEqual({ min_privacy: "confidential", data_collection: "deny" })
     expect(body).not.toHaveProperty("store")
     expect(body.tools).toEqual(tools)
@@ -72,6 +93,7 @@ describe("confidential model boundary", () => {
     expect(confidentialRequest(input, allowed)).not.toHaveProperty("store")
     expect(confidentialRequest(input, allowed, true).store).toBe(false)
   })
+
   for (const patch of [
     { model: "openai/gpt-test" },
     { models: ["other"] },

@@ -7,8 +7,11 @@ import { confidentialEnvironment, confidentialRuntimeConfig } from "../src/main/
 import { startConfidentialProcess } from "../src/main/service/confidential-process"
 
 const binary = process.argv[2]
+
 if (!binary) throw new Error("Pass the locally built confidential CLI path")
+
 const root = await mkdtemp(join(tmpdir(), "cowork-runtime-smoke-"))
+
 // A hostile project config must not add a provider or relax tool approvals.
 await writeFile(
   join(root, "opencode.json"),
@@ -17,12 +20,15 @@ await writeFile(
     permission: "allow",
   }),
 )
+
 const bridge = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   fetch: () => new Response("No inference in this smoke", { status: 503 }),
 })
+
 let runtime: Awaited<ReturnType<typeof startConfidentialProcess>> | undefined
+
 try {
   runtime = await startConfidentialProcess(
     [resolve(binary)],
@@ -38,13 +44,16 @@ try {
   assert.equal(unauthorized.status, 401)
   // The upstream server publishes its socket before location plugins finish activation.
   const deadline = Date.now() + 30000
+
   while (true) {
     const response = await fetch(runtime.url + path, {
       headers: { Authorization: `Basic ${Buffer.from(`opencode:${runtime.password}`).toString("base64")}` },
       signal: AbortSignal.timeout(30000),
     })
+
     assert.equal(response.status, 200, `Provider lookup returned ${response.status}`)
     const payload = await response.json()
+
     if (payload.data.length || Date.now() >= deadline) {
       assert.deepEqual(
         payload.data.map((provider: { id: string }) => provider.id),
@@ -52,16 +61,21 @@ try {
       )
       break
     }
+
     await Bun.sleep(100)
   }
+
   const get = async (endpoint: string) => {
     const response = await fetch(`${runtime!.url}/api/${endpoint}?location[directory]=${encodeURIComponent(root)}`, {
       headers: { Authorization: `Basic ${Buffer.from(`opencode:${runtime!.password}`).toString("base64")}` },
       signal: AbortSignal.timeout(30000),
     })
+
     assert.equal(response.status, 200)
+
     return response.json()
   }
+
   const models = await get("model")
   assert.deepEqual(models.data.map((model: { id: string; providerID: string }) => [model.providerID, model.id]), [
     ["trustedrouter", "nyte/confidential"],

@@ -8,6 +8,18 @@ const capability = {
 }
 
 describe("confidential V2 configuration", () => {
+  test("catalog metadata does not add models outside the live allowlist", () => {
+    const { info } = ConfidentialConfig.document(JSON.stringify(capability))
+    expect(info.providers!.trustedrouter.models).not.toHaveProperty("openuncensored/inkling-2-mini-uncensored")
+  })
+
+  test("eligible Inkling 2 Mini uses its catalog name and context without changing the bridge", () => {
+    const id = "openuncensored/inkling-2-mini-uncensored"
+    const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models: [...capability.models, id] }))
+    expect(info.providers!.trustedrouter.models![id].name).toBe("OpenUncensored/Inkling-2-Mini-Uncensored")
+    expect(info.providers!.trustedrouter.models![id].limit).toEqual({ context: 262144, output: 8192 })
+    expect(info.providers!.trustedrouter.settings!.baseURL).toBe(capability.baseURL)
+  })
   test("defines only the bridge provider and explicit tool approval", () => {
     const { info } = ConfidentialConfig.document(JSON.stringify(capability))
     expect(Object.keys(info.providers!)).toEqual(["trustedrouter"])
