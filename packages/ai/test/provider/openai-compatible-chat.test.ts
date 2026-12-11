@@ -1,3 +1,4 @@
+import { internal } from "../../src/api-internal.js"
 import { describe, expect } from "bun:test"
 import { Effect, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
@@ -117,7 +118,7 @@ describe("OpenAI-compatible Chat route", () => {
         provider: "deepseek",
         api: { name: "chat-completions" },
       })
-      expect(prepared.model.api).toMatchObject({
+      expect(internal(prepared.model.api)).toMatchObject({
         baseURL: "https://api.deepseek.test/v1/",
         query: { "api-version": "2026-01-01" },
       })
@@ -160,7 +161,7 @@ describe("OpenAI-compatible Chat route", () => {
     }),
   )
 
-  it.effect("places cache breakpoints only when compatibility declares the format", () =>
+  it.effect("places cache breakpoints only when the model declares cache markers", () =>
     Effect.gen(function* () {
       const prepare = (cacheFormat: "anthropic" | "alibaba" | undefined) =>
         compileRequest(
@@ -169,7 +170,16 @@ describe("OpenAI-compatible Chat route", () => {
               id: "claude-sonnet-5",
               provider: "custom",
               api: OpenAICompatibleChat.api.with({ baseURL: "https://api.custom.test/v1" }),
-              compatibility: cacheFormat === undefined ? undefined : { cacheFormat },
+              capabilities:
+                cacheFormat === undefined
+                  ? undefined
+                  : {
+                      cache: {
+                        explicit: {
+                          targets: cacheFormat === "alibaba" ? ["system", "messages"] : ["tools", "system", "messages"],
+                        },
+                      },
+                    },
             }),
             system: "You are concise.",
             prompt: "Say hello.",

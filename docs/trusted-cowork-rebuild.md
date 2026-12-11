@@ -2,9 +2,9 @@
 
 ## Source
 
-- Upstream: OpenCode `dev` (its default branch), version 2.4.5.
-- Pinned upstream commit: `7a7e07d172233c31e3c000020a8bbf8af34097d9` (December 5 update).
-- Candidate desktop version: `0.5.0-alpha.2`.
+- Upstream: OpenCode `dev` (its default branch), version 2.5.1.
+- Pinned upstream commit: `eaf9fba1d2a77e813484ecaa54c0617dd4ab672f` (December 10 update).
+- Candidate desktop version: `0.5.0-alpha.3`.
 - Rebuilt on December 3, 2026, rather than merging the old fork's accumulated conflicts.
 - Upstream license and attribution remain intact.
 

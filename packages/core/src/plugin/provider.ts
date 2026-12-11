@@ -11,6 +11,8 @@ import { GithubCopilotPlugin } from "./provider/github-copilot.js"
 import { GitLabPlugin } from "./provider/gitlab.js"
 import { GoogleAIPlanPlugin } from "./provider/google-ai-plan.js"
 import { GoogleVertexPlugin } from "./provider/google-vertex.js"
+import { KongPlugin } from "./provider/kong.js"
+import { LiteLLMPlugin } from "./provider/litellm.js"
 import { LMStudioPlugin } from "./provider/lmstudio.js"
 import { ModalPlugin } from "./provider/modal.js"
 import { NeonPlugin } from "./provider/neon.js"
@@ -21,6 +23,7 @@ import { OpenRouterPlugin } from "./provider/openrouter.js"
 import { SnowflakeCortexPlugin } from "./provider/snowflake-cortex.js"
 import { OpencodePlugin } from "./provider/opencode.js"
 import { PoePlugin } from "./provider/poe.js"
+import { PortkeyPlugin } from "./provider/portkey.js"
 import { PromptCacheKeyPlugin } from "./provider/prompt-cache-key.js"
 import { SapAICorePlugin } from "./provider/sap-ai-core.js"
 import { VLLMPlugin } from "./provider/vllm.js"
@@ -44,6 +47,8 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = ConfidentialConf
       GoogleAIPlanPlugin,
       GoogleVertexPlugin,
       KiloPlugin,
+      KongPlugin,
+      LiteLLMPlugin,
       LLMGatewayPlugin,
       LMStudioPlugin,
       ModalPlugin,
@@ -56,6 +61,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = ConfidentialConf
       OpenAIContextCapsPlugin,
       OpenRouterPlugin,
       PoePlugin,
+      PortkeyPlugin,
       PromptCacheKeyPlugin,
       SapAICorePlugin,
       VLLMPlugin,
