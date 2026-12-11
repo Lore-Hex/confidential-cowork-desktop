@@ -567,7 +567,6 @@ pub(super) mod tests {
             status: pick(rng, &STATUSES).clone(),
             next_due_at: time(rng),
             run_count: rng.below(4) as i64,
-            running: None,
             last_run_at: time(rng),
             last_outcome: (rng.below(2) == 0).then(|| {
                 pick(rng, &[AutomationOutcome::Failed, AutomationOutcome::Fired, AutomationOutcome::Late]).clone()

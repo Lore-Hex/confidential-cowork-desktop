@@ -83,7 +83,7 @@ jobs:
   windows:
     name: Windows (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.arch == 'arm64' && 100 || 45 }}
     strategy:
       fail-fast: false
       matrix:
