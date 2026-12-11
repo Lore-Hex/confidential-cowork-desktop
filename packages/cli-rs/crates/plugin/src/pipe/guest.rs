@@ -1412,10 +1412,10 @@ impl surface::Viewer for Viewer {
             changed: Default::default(),
             slot: viewing.input.slot.clone(),
         };
-        let (started, sent, real) = {
+        let (started, sent) = {
             let mut mounts = self.mounts.borrow_mut();
             let mount = mounts.entry(id.clone()).or_default();
-            (mount.started, mount.sent.clone(), mount.real)
+            (mount.started, mount.sent.clone())
         };
         // A slot's first view before a solve sees the terminal's size, which stands in for its room: its
         // placeholder shows, and the JS host hears of the mount once a solve laid that out, with the room as its
@@ -1427,10 +1427,6 @@ impl surface::Viewer for Viewer {
             mount.shown = true;
             let height = self.heights.borrow().get(&id.key).copied().unwrap_or(0);
             return Some(Viewed { node: Some(placeholder(height)), memo: Some(0), stand_in: true });
-        }
-        // The height it was laid out at, not the input's, which stands in the screen's before a solve.
-        if let (true, Some(laid)) = (real, viewing.laid) {
-            self.heights.borrow_mut().insert(id.key.clone(), laid);
         }
         if !started || sent.as_ref() != Some(&input) {
             guest.caused();
@@ -1514,7 +1510,11 @@ impl surface::Viewer for Viewer {
         true
     }
 
-    fn laid_out(&self, mount: &v2::MountId, frame: u64) {
+    fn laid_out(&self, mount: &v2::MountId, frame: u64, height: u16) {
+        // A collapsed tree need not draw again before unmounting. Remember its final height, including zero.
+        if self.mounts.borrow().get(mount).is_some_and(|state| state.real) {
+            self.heights.borrow_mut().insert(mount.key.clone(), height);
+        }
         if let Some(guest) = self.guest.upgrade().filter(|_| self.has(mount)) {
             guest.laid_out(frame);
         }

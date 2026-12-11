@@ -117,7 +117,7 @@ pub(crate) trait Viewer {
     fn forget(&self, _host: &dyn Host, _mount: &v2::MountId, _focused: Option<String>) {}
     /// Frame `frame`'s geometry is final, and it laid the mount out: a carrier that pushes layout reads to its
     /// plugin pushes what changed now.
-    fn laid_out(&self, _mount: &v2::MountId, _frame: u64) {}
+    fn laid_out(&self, _mount: &v2::MountId, _frame: u64, _height: u16) {}
     /// A slot's first view before a solve shows a placeholder and waits for the room the solve gives it: the surface
     /// views again after its first solve, also when the room equals the terminal's size that stood in.
     fn waits_for_room(&self) -> bool {
@@ -1283,7 +1283,8 @@ impl Surface {
 
     /// Frame `frame`'s geometry is final and laid the mount out ([`Viewer::laid_out`]).
     pub(crate) fn laid_out(&self, frame: u64) {
-        self.viewer.laid_out(&self.id, frame);
+        let height = if self.root.is_visible() { self.root.rect().height as u16 } else { 0 };
+        self.viewer.laid_out(&self.id, frame, height);
     }
 
     /// Whether a solve has laid its root out.
