@@ -21,6 +21,7 @@ for (const endpoint of ["chat/completions", "responses"]) {
   for (const status of [429, 502, 503, 504]) {
     test(`${endpoint} HTTP ${status} stays on the confidential host without retry`, async () => {
       const urls: string[] = []
+      const bodies: unknown[] = []
 
       const bridge = await startConfidentialBridge({
         readKey: async () => "test-secret",
@@ -29,6 +30,8 @@ for (const endpoint of ["chat/completions", "responses"]) {
           expect(init?.redirect).toBe("error")
 
           if (String(input).endsWith("/models?include=endpoints")) return Response.json({ data: [trusted] })
+
+          bodies.push(JSON.parse(String(init?.body)))
 
           return Response.json({ error: { code: "unavailable", message: "private upstream content" } }, { status })
         },
@@ -46,6 +49,17 @@ for (const endpoint of ["chat/completions", "responses"]) {
 
         expect(response.status).toBe(status)
         expect(await response.text()).not.toContain("private upstream content")
+        expect(bodies).toEqual([
+          expect.objectContaining({
+            model: "nyte/trusted",
+            provider: {
+              min_privacy: "confidential",
+              data_collection: "deny",
+              order: ["tinfoil", "privatemode"],
+              only: ["tinfoil", "privatemode"],
+            },
+          }),
+        ])
         expect(urls).toEqual([
           "https://api.confidential.trustedrouter.com/v1/models?include=endpoints",
           `https://api.confidential.trustedrouter.com/v1/${endpoint}`,
@@ -151,7 +165,7 @@ test("SDK bridge preserves streams and tools while enforcing privacy", async () 
     expect(requests[0].url).toBe("https://api.confidential.trustedrouter.com/v1/chat/completions")
     expect(requests[0].authorization).toBe("Bearer real-secret")
     expect(requests[0].body.provider).toEqual({
-      min_privacy: "trusted",
+      min_privacy: "confidential",
       data_collection: "deny",
       order: ["tinfoil", "privatemode"],
       only: ["tinfoil", "privatemode"],
