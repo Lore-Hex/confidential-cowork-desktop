@@ -58,9 +58,10 @@ export function confidentialRequest(value: Schema.Json, models: ReadonlySet<stri
 
   if (responses) stateless.store = false
 
+  if (noFallback) stateless.allow_fallbacks = false
+
   return {
     ...stateless,
-    ...(noFallback ? { allow_fallbacks: false } : {}),
     provider: {
       min_privacy: "trusted",
       data_collection: "deny",

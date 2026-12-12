@@ -61,24 +61,29 @@ import { boundedJSON, startConfidentialBridge } from "./confidential-bridge"
 
 test("bridge lists only NYTE Trusted and rejects stale model selection before reading credentials", async () => {
   let reads = 0
+
   const bridge = await startConfidentialBridge({
     readKey: async () => {
       reads++
+
       return "test-only"
     },
     fetch: async (input) => {
       expect(new URL(String(input)).pathname).toBe("/v1/models")
+
       return Response.json({ data: [trusted, { id: "moonshotai/kimi-k3" }] })
     },
   })
 
   try {
     expect([...(await bridge.models())]).toEqual(["nyte/trusted"])
+
     const response = await fetch(bridge.url + "/chat/completions", {
       method: "POST",
       headers: { Authorization: "Bearer " + bridge.token },
       body: JSON.stringify({ model: "nyte/confidential", messages: [] }),
     })
+
     expect(response.ok).toBe(false)
     expect(reads).toBe(0)
   } finally {

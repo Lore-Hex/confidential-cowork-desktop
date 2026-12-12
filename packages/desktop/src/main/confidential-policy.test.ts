@@ -22,7 +22,9 @@ describe("confidential model boundary", () => {
   test("only the trusted alias is exposed, even alongside tier-4 named models", () => {
     expect(CONFIDENTIAL_MODEL).toBe("nyte/trusted")
     const named = { ...trusted, id: "moonshotai/kimi-k3" }
+
     expect([...confidentialModels({ data: [trusted, named] })]).toEqual(["nyte/trusted"])
+
     for (const model of ["nyte/auto", "nyte/confidential", "trustedrouter/trusted", named.id]) {
       expect(() => confidentialRequest({ model }, new Set([model, CONFIDENTIAL_MODEL]))).toThrow()
     }
