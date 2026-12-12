@@ -15,6 +15,10 @@ TrustedRouter PKCE and OS-encrypted credentials remain in the main process. The
 SDK bridge retains `https://api.confidential.trustedrouter.com/v1` and exposes only
 `nyte/trusted`. The canonical Trusted pool must advertise prepaid access, tier 4,
 attested gateway, E2EE, confidential compute, zero retention, chat and tools.
+The confidential hostname requires the exact ingress field
+`provider.min_privacy="confidential"`. The locked `nyte/trusted` model
+adds the stricter tier 4 requirement on every candidate, including retries.
+Sending `"trusted"` as this hostname's ingress field fails before authorization.
 The gateway may select Tinfoil first, then PrivateMode, subject to verification
 and request eligibility. Explicit no-fallback requests stay single-route.
 Project/global configuration cannot replace that provider or relax tool approvals. No alternative API host is used on failure.

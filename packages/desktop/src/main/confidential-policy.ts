@@ -63,7 +63,9 @@ export function confidentialRequest(value: Schema.Json, models: ReadonlySet<stri
   return {
     ...stateless,
     provider: {
-      min_privacy: "trusted",
+      // The confidential hostname checks this literal before authorization.
+      // The locked nyte/trusted alias independently enforces tier 4 on every route.
+      min_privacy: "confidential",
       data_collection: "deny",
       order: ["tinfoil", "privatemode"],
       only: ["tinfoil", "privatemode"],

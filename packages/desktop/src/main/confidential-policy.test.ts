@@ -79,7 +79,7 @@ describe("confidential model boundary", () => {
     )
 
     expect(body.provider).toEqual({
-      min_privacy: "trusted",
+      min_privacy: "confidential",
       data_collection: "deny",
       order: ["tinfoil", "privatemode"],
       only: ["tinfoil", "privatemode"],
