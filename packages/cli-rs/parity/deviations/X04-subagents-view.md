@@ -56,6 +56,11 @@ children of working sessions (their metadata only). `E.13b/shell-cut` and `E.13b
 click on the footer's `1 shell`, which opens Shell in both clients, so the shell output dialog still compares. The
 popup's keys are tested in `crates/tui/tests/all/composer.rs`.
 
+For `E.13b/composer/shell`, compare the recorded drawer with its expected modal backdrop (black at alpha 150,
+as in `Dialogs::new`). Only the reference colors are composited. The glyphs, attributes, existing masks and cell
+budget stay the same. The child and shell checkpoints also require their recorded readiness text in the final
+frame: navigating to a missing child and falling back to Home must fail, even if the cell counts fit.
+
 ## Reason
 
 A session that runs hundreds of subagents, Code Mode workers among them, did not fit a five-row drawer that took the
