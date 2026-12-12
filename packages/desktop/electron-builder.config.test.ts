@@ -109,13 +109,14 @@ test.each(channels)("macOS bundle for $channel", ({ channel }) => {
   for (const key of [
     "NSMicrophoneUsageDescription",
     "NSCameraUsageDescription",
+    "NSLocalNetworkUsageDescription",
     "NSDocumentsFolderUsageDescription",
     "NSDesktopFolderUsageDescription",
     "NSDownloadsFolderUsageDescription",
     "NSNetworkVolumesUsageDescription",
     "NSRemovableVolumesUsageDescription",
   ])
-    expect(config.mac?.extendInfo?.[key], key).toMatch(/\S/)
+    expect(config.mac?.extendInfo?.[key], key).toContain("Trusted Cowork")
 })
 
 test("the production Icon Composer package references its bundled artwork", async () => {

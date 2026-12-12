@@ -3,10 +3,14 @@
 ## Source
 
 - Upstream: OpenCode `dev` (its default branch), version 2.5.1.
-- Pinned upstream commit: `eaf9fba1d2a77e813484ecaa54c0617dd4ab672f` (December 10 update).
+- Pinned upstream commit: `c542d43e5a345dab54128787c1b1b706686704b4` (December 12 update).
 - Candidate desktop version: `0.5.0-alpha.5`.
 - Rebuilt on December 3, 2026, rather than merging the old fork's accumulated conflicts.
 - Upstream license and attribution remain intact.
+
+The December 12 sync keeps the Cowork-owned process instead of upstream
+service discovery and environment loading. The snapshot keeps TrustedRouter
+metadata alongside the updated upstream catalog. It cannot grant eligibility.
 
 ## Product boundary
 

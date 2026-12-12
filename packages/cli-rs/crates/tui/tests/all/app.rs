@@ -229,6 +229,14 @@ fn run(recording: &Recording) -> (bool, String) {
                         result.comparison.is_equal() || app::allows(&checkpoint.deviation, &result.comparison)
                     })
                 });
+                // A failed child navigation can land on Home and still fit X04's cell budget.
+                if matches!(checkpoint.fixture.as_str(), "E.13b/composer/child" | "E.13b/composer/shell")
+                    && let Some(needle) = &checkpoint.until
+                    && !app.text().contains(needle)
+                {
+                    passed = false;
+                    let _ = writeln!(report, "  {}: missing {needle:?}", checkpoint.checkpoint);
+                }
                 let result = match compare(capture) {
                     Ok(result) => result,
                     Err(error) => {
