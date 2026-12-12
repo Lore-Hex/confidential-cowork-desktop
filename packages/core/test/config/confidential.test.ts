@@ -4,7 +4,7 @@ import { ConfidentialConfig } from "../../src/config/confidential"
 const capability = {
   baseURL: "http://127.0.0.1:43210/v1",
   token: "x".repeat(64),
-  models: ["nyte/confidential", "moonshotai/kimi-k2.7"],
+  models: ["nyte/trusted"],
 }
 
 describe("confidential V2 configuration", () => {
@@ -13,22 +13,20 @@ describe("confidential V2 configuration", () => {
     expect(info.providers!.trustedrouter.models).not.toHaveProperty("openuncensored/inkling-2-mini-uncensored")
   })
 
-  test("eligible Inkling 2 Mini uses its catalog name and context without changing the bridge", () => {
-    const id = "openuncensored/inkling-2-mini-uncensored"
-    const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models: [...capability.models, id] }))
-    expect(info.providers!.trustedrouter.models![id].name).toBe("OpenUncensored/Inkling-2-Mini-Uncensored")
-    expect(info.providers!.trustedrouter.models![id].limit).toEqual({ context: 262144, output: 8192 })
-    expect(info.providers!.trustedrouter.settings!.baseURL).toBe(capability.baseURL)
+  test("rejects a stale or expanded model capability", () => {
+    for (const models of [["nyte/confidential"], ["nyte/trusted", "openuncensored/inkling-2-mini-uncensored"]]) {
+      expect(() => ConfidentialConfig.document(JSON.stringify({ ...capability, models }))).toThrow()
+    }
   })
   test("defines only the bridge provider and explicit tool approval", () => {
     const { info } = ConfidentialConfig.document(JSON.stringify(capability))
     expect(Object.keys(info.providers!)).toEqual(["trustedrouter"])
-    expect(info.providers!.trustedrouter.name).toBe("NY Token Exchange")
+    expect(info.providers!.trustedrouter.name).toBe("NYTE TrustedRouter")
     expect(info.providers!.trustedrouter.settings!.baseURL).toBe(capability.baseURL)
     expect(info.providers!.trustedrouter.package).toBe("@opencode/ai/providers/openai-compatible")
     expect(Object.keys(info.providers!.trustedrouter.models!)).toEqual(capability.models)
     expect(String(info.model?.providerID)).toBe("trustedrouter")
-    expect(String(info.model?.model)).toBe("nyte/confidential")
+    expect(String(info.model?.model)).toBe("nyte/trusted")
     expect(info.permissions).toEqual([{ action: "*", resource: "*", effect: "ask" }])
     expect(info.share).toBe("disabled")
     expect(info.update).toBe("disable")

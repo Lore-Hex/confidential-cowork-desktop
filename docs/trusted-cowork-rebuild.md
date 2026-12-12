@@ -4,7 +4,7 @@
 
 - Upstream: OpenCode `dev` (its default branch), version 2.5.1.
 - Pinned upstream commit: `eaf9fba1d2a77e813484ecaa54c0617dd4ab672f` (December 10 update).
-- Candidate desktop version: `0.5.0-alpha.3`.
+- Candidate desktop version: `0.5.0-alpha.4`.
 - Rebuilt on December 3, 2026, rather than merging the old fork's accumulated conflicts.
 - Upstream license and attribution remain intact.
 
@@ -12,10 +12,12 @@
 
 The desktop owns its loopback runtime and never adopts a normal OpenCode daemon.
 TrustedRouter PKCE and OS-encrypted credentials remain in the main process. The
-SDK bridge retains `https://api.confidential.trustedrouter.com/v1`, confidential
-eligibility (tiers 3 or 4, E2EE, confidential compute, prepaid and tools), and the
-`nyte/confidential` default. Project/global configuration cannot replace that
-provider or relax tool approvals. No alternative API host is used on failure.
+SDK bridge retains `https://api.confidential.trustedrouter.com/v1` and exposes only
+`nyte/trusted`. The canonical Trusted pool must advertise prepaid access, tier 4,
+attested gateway, E2EE, confidential compute, zero retention, chat and tools.
+The gateway may select Tinfoil first, then PrivateMode, subject to verification
+and request eligibility. Explicit no-fallback requests stay single-route.
+Project/global configuration cannot replace that provider or relax tool approvals. No alternative API host is used on failure.
 
 Remote-server, pairing, browser, updater and debug GUI plugins are excluded from
 activation. The renderer can contact only its own runtime and packaged assets.

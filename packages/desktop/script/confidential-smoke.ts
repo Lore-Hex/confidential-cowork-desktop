@@ -35,7 +35,7 @@ try {
     confidentialEnvironment(
       root,
       confidentialRuntimeConfig(`http://127.0.0.1:${bridge.port}/v1`, randomBytes(32).toString("base64url"), [
-        "nyte/confidential",
+        "nyte/trusted",
       ]),
     ),
   )
@@ -78,10 +78,10 @@ try {
 
   const models = await get("model")
   assert.deepEqual(models.data.map((model: { id: string; providerID: string }) => [model.providerID, model.id]), [
-    ["trustedrouter", "nyte/confidential"],
+    ["trustedrouter", "nyte/trusted"],
   ])
   const chosen = await get("model/default")
-  assert.equal(chosen.data.id, "nyte/confidential")
+  assert.equal(chosen.data.id, "nyte/trusted")
   assert.equal(chosen.data.providerID, "trustedrouter")
   const configs = await get("config")
   assert.equal(configs.length, 1)
