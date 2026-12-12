@@ -232,18 +232,17 @@ function locale(value: string) {
 const normalizeScript = (script?: string) => (script === "Aran" ? "Arab" : script)
 
 export const DESKTOP_NATIVE_ENGLISH = {
-  "desktop.microphoneUsage":
-    "OpenCode uses your microphone for voice calls and lets websites you allow in the browser pane use it.",
-  "desktop.cameraUsage": "OpenCode lets websites you allow in the browser pane use your camera.",
+  "desktop.microphoneUsage": "Commands you run in Trusted Cowork may request microphone access to record audio.",
+  "desktop.cameraUsage": "Commands you run in Trusted Cowork may request camera access to capture images.",
   "desktop.documentsFolderUsage":
-    "OpenCode uses files in your Documents folder for projects you open and commands you run there.",
-  "desktop.desktopFolderUsage": "OpenCode uses files on your Desktop for projects you open and commands you run there.",
+    "Trusted Cowork uses files in your Documents folder for projects you open and commands you run there.",
+  "desktop.desktopFolderUsage": "Trusted Cowork uses files on your Desktop for projects you open and commands you run there.",
   "desktop.downloadsFolderUsage":
-    "OpenCode uses files in your Downloads folder for projects you open and commands you run there.",
+    "Trusted Cowork uses files in your Downloads folder for projects you open and commands you run there.",
   "desktop.networkVolumesUsage":
-    "OpenCode uses files on network volumes for projects you open and commands you run there.",
+    "Trusted Cowork uses files on network volumes for projects you open and commands you run there.",
   "desktop.removableVolumesUsage":
-    "OpenCode uses files on removable volumes for projects you open and commands you run there.",
+    "Trusted Cowork uses files on removable volumes for projects you open and commands you run there.",
   "desktop.menu.app": "OpenCode",
   "desktop.menu.file": "File",
   "desktop.menu.edit": "Edit",
@@ -324,6 +323,8 @@ export const DESKTOP_NATIVE_ENGLISH = {
     "Your sessions, terminals and MCP servers keep going after you quit. You can change this anytime in Settings > General.",
   "desktop.backgroundNotice.quit": "Quit",
   "desktop.backgroundNotice.openSettings": "Open Settings",
+  "desktop.localNetworkUsage":
+    "Commands you run in Trusted Cowork may connect to devices on your local network.",
 } as const
 
 export type DesktopNativeKey = keyof typeof DESKTOP_NATIVE_ENGLISH
