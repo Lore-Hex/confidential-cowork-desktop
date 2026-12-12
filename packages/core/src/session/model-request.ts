@@ -44,6 +44,7 @@ import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { MediaLimit } from "./media-limit.js"
 import { SessionModelTransport } from "./model-transport.js"
+import { ConfidentialConfig } from "../config/confidential.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
@@ -451,7 +452,8 @@ export const layer = Layer.effect(
       const session = input.session
       const model = input.model
       const scope = { sessionID: session.id, agent: input.agent, model: model.ref, kind }
-      const tools = input.tools ?? {
+      const chatOnly = ConfidentialConfig.enabled && !model.capabilities.tools
+      const tools = (chatOnly ? undefined : input.tools) ?? {
         definitions: [],
         execute: () => new Tool.Error({ message: "Tools are not available for this request" }),
       }
@@ -531,7 +533,7 @@ export const layer = Layer.effect(
           mediaLimits?.bounds(session.id, model),
         ),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
-        toolChoice: input.toolChoice,
+        toolChoice: chatOnly ? undefined : input.toolChoice,
         ...generation,
         native: Object.keys(native).length === 0 ? undefined : native,
       })

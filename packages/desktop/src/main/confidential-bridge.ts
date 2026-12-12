@@ -4,7 +4,7 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { TrustedRouter } from "@lore-hex/trusted-router"
 import { Schema } from "effect"
-import { confidentialModels, confidentialRequest } from "./confidential-policy"
+import { confidentialModels, confidentialRequest, type ConfidentialRoutes } from "./confidential-policy"
 
 export async function boundedJSON(response: Response, limit: number) {
   if (!response.body) throw new Error("Empty JSON response")
@@ -48,8 +48,8 @@ export async function startConfidentialBridge(options: {
     regionalFailover: false,
   })
 
-  let cached: { models: Set<string>; expires: number } | undefined
-  let pending: Promise<Set<string>> | undefined
+  let cached: { models: ConfidentialRoutes; expires: number } | undefined
+  let pending: Promise<ConfidentialRoutes> | undefined
 
   const models = () => {
     if (cached && cached.expires > Date.now()) return Promise.resolve(cached.models)
@@ -110,7 +110,7 @@ export async function startConfidentialBridge(options: {
       if (request.method === "GET" && request.url === "/v1/models") {
         const ids = await models()
         response.writeHead(200, { "Content-Type": "application/json" })
-        response.end(JSON.stringify({ object: "list", data: [...ids].map((id) => ({ id, object: "model" })) }))
+        response.end(JSON.stringify({ object: "list", data: Array.from(ids.keys(), (id) => ({ id, object: "model" })) }))
 
         return
       }

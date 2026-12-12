@@ -4,7 +4,7 @@ import { ConfidentialConfig } from "../../src/config/confidential"
 const capability = {
   baseURL: "http://127.0.0.1:43210/v1",
   token: "x".repeat(64),
-  models: ["nyte/trusted"],
+  models: [{ id: "nyte/trusted", tools: true, vision: false }],
 }
 
 describe("confidential V2 configuration", () => {
@@ -13,8 +13,30 @@ describe("confidential V2 configuration", () => {
     expect(info.providers!.trustedrouter.models).not.toHaveProperty("openuncensored/inkling-2-mini-uncensored")
   })
 
-  test("rejects a stale or expanded model capability", () => {
-    for (const models of [["nyte/confidential"], ["nyte/trusted", "openuncensored/inkling-2-mini-uncensored"]]) {
+  test("picker uses the live capabilities and retains Trusted as default regardless of list order", () => {
+    const models = [
+      { id: "nyte/confidential", tools: true, vision: false },
+      { id: "benthecarman/inkling-2-small-uncensored", tools: false, vision: false },
+      { id: "moonshotai/kimi-k3", tools: true, vision: true },
+      ...capability.models,
+    ]
+    const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models }))
+    const picker = info.providers!.trustedrouter.models!
+    expect(Object.keys(picker)).toEqual(models.map(({ id }) => id))
+    expect(String(info.model?.model)).toBe("nyte/trusted")
+    expect(picker["nyte/confidential"].name).toBe("NYTE Confidential (automatic)")
+    expect(picker[models[1].id].capabilities).toMatchObject({ tools: false, input: ["text"] })
+    expect(picker[models[2].id].capabilities).toMatchObject({ tools: true, input: ["text", "image"] })
+  })
+
+  test("rejects duplicate IDs, invalid aliases and incomplete capabilities", () => {
+    const trusted = capability.models[0]
+    for (const models of [
+      [trusted, trusted],
+      [{ ...trusted, tools: false }],
+      [{ id: "a/b" }],
+      ...["nyte/auto", "trustedrouter/trusted", "a/b@host", "x/y:free"].map((id) => [{ ...trusted, id }]),
+    ]) {
       expect(() => ConfidentialConfig.document(JSON.stringify({ ...capability, models }))).toThrow()
     }
   })
@@ -24,7 +46,7 @@ describe("confidential V2 configuration", () => {
     expect(info.providers!.trustedrouter.name).toBe("NYTE TrustedRouter")
     expect(info.providers!.trustedrouter.settings!.baseURL).toBe(capability.baseURL)
     expect(info.providers!.trustedrouter.package).toBe("@opencode/ai/providers/openai-compatible")
-    expect(Object.keys(info.providers!.trustedrouter.models!)).toEqual(capability.models)
+    expect(Object.keys(info.providers!.trustedrouter.models!)).toEqual(["nyte/trusted"])
     expect(String(info.model?.providerID)).toBe("trustedrouter")
     expect(String(info.model?.model)).toBe("nyte/trusted")
     expect(info.permissions).toEqual([{ action: "*", resource: "*", effect: "ask" }])

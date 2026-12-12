@@ -229,6 +229,10 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
 
     if (state === "show") return true
 
+    // NYTE already limits this catalog to verified routes. Keep older and same-family choices searchable.
+    if (model.providerID === "trustedrouter" && providers.all().get(model.providerID)?.name === "NYTE TrustedRouter")
+      return true
+
     if (latestSet().has(key) || freeSet().has(key)) return true
 
     // Models without a parseable release date stay visible.

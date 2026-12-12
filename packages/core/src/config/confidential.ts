@@ -2,13 +2,19 @@ export * as ConfidentialConfig from "./confidential.js"
 
 import { Schema } from "effect"
 import { Document, Info } from "@opencode/schema/config"
+import catalog from "./trustedrouter-catalog.json"
 
 const model = "nyte/trusted"
+const automatic: Record<string, string> = {
+  "nyte/trusted": "NYTE Trusted (automatic)",
+  "nyte/confidential": "NYTE Confidential (automatic)",
+}
+const metadata: Record<string, { name: string; context: number; output: number }> = catalog
 
 const Input = Schema.Struct({
   baseURL: Schema.String,
   token: Schema.String,
-  models: Schema.Array(Schema.String),
+  models: Schema.Array(Schema.Struct({ id: Schema.String, tools: Schema.Boolean, vision: Schema.Boolean })),
 })
 
 // Capture once, before tools can mutate their inherited environment. This is a
@@ -30,8 +36,14 @@ export function document(value: string) {
     url.search ||
     url.hash ||
     !/^[A-Za-z0-9_-]{32,256}$/.test(input.token) ||
-    input.models.length !== 1 ||
-    input.models[0] !== model
+    input.models.length === 0 ||
+    input.models.length > 10000 ||
+    new Set(input.models.map(({ id }) => id)).size !== input.models.length ||
+    input.models.some(({ id, tools }) =>
+      Object.hasOwn(automatic, id)
+        ? !tools
+        : id.length > 256 || !/^(?!(?:trustedrouter|nyte)\/)[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id),
+    )
   )
     throw new Error("Invalid confidential runtime capability")
 
@@ -53,14 +65,17 @@ export function document(value: string) {
         env: [],
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: url.href, apiKey: input.token, provider: "trustedrouter" },
-        models: {
-          [model]: {
-            modelID: model,
-            name: "NYTE Trusted (automatic)",
-            capabilities: { tools: true },
-            limit: { context: 32000, output: 8192 },
-          },
-        },
+        models: Object.fromEntries(
+          input.models.map(({ id, tools, vision }) => [
+            id,
+            {
+              modelID: id,
+              name: automatic[id] ?? metadata[id]?.name ?? id,
+              capabilities: { tools, input: vision ? ["text", "image"] : ["text"] },
+              limit: { context: metadata[id]?.context ?? 32000, output: Math.min(metadata[id]?.output ?? 8192, 8192) },
+            },
+          ]),
+        ),
       },
     },
   })

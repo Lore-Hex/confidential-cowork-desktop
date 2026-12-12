@@ -10,6 +10,7 @@ const trusted = {
     supports_chat: true,
     prepaid_available: true,
     attested_gateway: true,
+    stores_content: false,
     required_privacy_tier: 4,
     privacy_tier: 4,
     provider_e2ee: true,
@@ -18,15 +19,139 @@ const trusted = {
   },
 }
 
+const endpoint = {
+  usage_type: "Credits",
+  provider: "tinfoil",
+  privacy_tier: 4,
+  attested_gateway: true,
+  provider_zero_data_retention: true,
+  provider_confidential_compute: true,
+  provider_e2ee: true,
+  stores_content: false,
+  capabilities: { confidential: true, tools: true, vision: true },
+  supported_parameters: ["tools"],
+}
+
+const named = {
+  id: "z-ai/glm-5.3",
+  trustedrouter: {
+    route_kind: "model",
+    supports_chat: true,
+    prepaid_available: true,
+    endpoints: [
+      { ...endpoint, provider: "privatemode" },
+      { ...endpoint, provider: "ordinary", privacy_tier: 0 },
+      endpoint,
+    ],
+  },
+}
+
+const confidential = {
+  id: "trustedrouter/confidential",
+  supported_parameters: ["tools"],
+  trustedrouter: {
+    ...trusted.trustedrouter,
+    aliases: ["nyte/confidential"],
+    route_kind: "e2e_pool",
+    default_min_privacy_tier: 3,
+    required_privacy_tier: null,
+    privacy_tier: 3,
+    auto_candidates: [named.id],
+  },
+}
+
+const trustedOnly = confidentialModels({ data: [trusted] })
+
 describe("confidential model boundary", () => {
-  test("only the trusted alias is exposed, even alongside tier-4 named models", () => {
-    expect(CONFIDENTIAL_MODEL).toBe("nyte/trusted")
-    const named = { ...trusted, id: "moonshotai/kimi-k3" }
+  test("pools and named models have distinct, verified provider constraints", () => {
+    const maple = {
+      id: "amazon/ergo",
+      trustedrouter: { ...named.trustedrouter, endpoints: [{ ...endpoint, provider: "maple", privacy_tier: 3 }] },
+    }
 
-    expect([...confidentialModels({ data: [trusted, named] })]).toEqual(["nyte/trusted"])
+    const pool = {
+      ...confidential,
+      trustedrouter: { ...confidential.trustedrouter, auto_candidates: [maple.id, named.id] },
+    }
 
-    for (const model of ["nyte/auto", "nyte/confidential", "trustedrouter/trusted", named.id]) {
-      expect(() => confidentialRequest({ model }, new Set([model, CONFIDENTIAL_MODEL]))).toThrow()
+    const routes = confidentialModels({ data: [pool, named, maple, trusted] })
+    expect(routes.size).toBe(4)
+    expect(routes.get("nyte/trusted")?.providers).toEqual(["tinfoil", "privatemode"])
+    expect(routes.get("nyte/confidential")?.providers).toEqual(["tinfoil", "maple", "privatemode"])
+    expect(routes.get(maple.id)?.providers).toEqual(["maple"])
+    const body = confidentialRequest({ model: named.id, provider: { only: ["ordinary"] } }, routes)
+    expect(body.model).toBe(named.id)
+    expect(body.provider.only).toEqual(["tinfoil", "privatemode"])
+    expect(body.provider.order).toEqual(body.provider.only)
+    expect(body.provider.min_privacy).toBe("confidential")
+    expect(routes.get(named.id)?.vision).toBe(true)
+  })
+
+  test("no automatic downgrade when Trusted disappears; named models remain selectable", () => {
+    const routes = confidentialModels({ data: [confidential, named] })
+    expect(() => confidentialRequest({ model: CONFIDENTIAL_MODEL }, routes)).toThrow()
+    expect(confidentialRequest({ model: named.id }, routes).model).toBe(named.id)
+  })
+
+  test("allows chat without inventing tools or combining capabilities across hosts", () => {
+    const chat = {
+      ...endpoint,
+      provider: "maple",
+      privacy_tier: 3,
+      capabilities: { ...endpoint.capabilities, tools: false, vision: false },
+      supported_parameters: ["max_tokens"],
+    }
+
+    const id = "benthecarman/inkling-2-small-uncensored"
+
+    const routes = confidentialModels({
+      data: [
+        { id, trustedrouter: { ...named.trustedrouter, endpoints: [chat, { ...endpoint, provider_e2ee: false }] } },
+        { ...named, trustedrouter: { ...named.trustedrouter, endpoints: [chat, endpoint] } },
+      ],
+    })
+
+    expect(routes.get(id)).toEqual({ tools: false, vision: false, providers: ["maple"] })
+    expect(confidentialRequest({ model: id }, routes).provider.only).toEqual(["maple"])
+    expect(routes.get(named.id)?.providers).toEqual(["tinfoil"])
+
+    for (const patch of [{ tools: [{}] }, { tool_choice: "auto" }, { functions: [{}] }, { parallel_tool_calls: true }])
+      expect(() => confidentialRequest({ model: id, ...patch }, routes)).toThrow()
+  })
+
+  test("rejects spoofed aliases and unverified or unrelated pools", () => {
+    for (const id of ["nyte/auto", "nyte/trusted", "trustedrouter/trusted", "x/y:free", "x/y@host", "x/y/z"]) {
+      expect(() => confidentialModels({ data: [{ ...named, id }] })).toThrow()
+    }
+
+    for (const changes of [
+      { default_min_privacy_tier: 0 },
+      { route_kind: "auto_pool" },
+      { provider_e2ee: false },
+      { auto_candidates: ["unknown/model"] },
+    ]) {
+      const pool = { ...confidential, trustedrouter: { ...confidential.trustedrouter, ...changes } }
+      expect(confidentialModels({ data: [named, pool] }).has("nyte/confidential")).toBe(false)
+    }
+  })
+
+  test("a verified aggregate cannot grant a weak, unverified or BYOK endpoint access", () => {
+    for (const changes of [
+      { privacy_tier: 2 },
+      { privacy_tier: 5 },
+      { privacy_tier: "4" },
+      { usage_type: "BYOK" },
+      { stores_content: true },
+      { stores_content: null },
+      { provider_zero_data_retention: false },
+      { provider_e2ee: false },
+      { provider_confidential_compute: false },
+      { attested_gateway: false },
+      { capabilities: { confidential: false } },
+      { provider: "" },
+    ]) {
+      const route = { ...trusted.trustedrouter, ...named.trustedrouter, endpoints: [{ ...endpoint, ...changes }] }
+      expect(() => confidentialModels({ data: [{ ...named, trustedrouter: route }] })).toThrow()
     }
   })
 
@@ -53,7 +178,7 @@ describe("confidential model boundary", () => {
     })
   }
 
-  test("fails closed without a tool-capable trusted pool", () => {
+  test("fails closed when there is no eligible route", () => {
     expect(() => confidentialModels({ error: "unavailable" })).toThrow()
     expect(() => confidentialModels({ data: [] })).toThrow()
     expect(() => confidentialModels({ data: [{ ...trusted, supported_parameters: [] }] })).toThrow()
@@ -61,7 +186,7 @@ describe("confidential model boundary", () => {
 
   test("preserves explicit fallback refusals", () => {
     for (const patch of [{ allow_fallbacks: false }, { provider: { allow_fallbacks: false } }]) {
-      const body = confidentialRequest({ model: CONFIDENTIAL_MODEL, ...patch }, new Set([CONFIDENTIAL_MODEL]))
+      const body = confidentialRequest({ model: CONFIDENTIAL_MODEL, ...patch }, trustedOnly)
       expect(body.allow_fallbacks).toBe(false)
     }
   })
@@ -75,7 +200,7 @@ describe("confidential model boundary", () => {
         tools,
         provider: { min_privacy: "none", data_collection: "allow", only: ["other"] },
       },
-      new Set([CONFIDENTIAL_MODEL]),
+      trustedOnly,
     )
 
     expect(body.provider).toEqual({
@@ -89,7 +214,7 @@ describe("confidential model boundary", () => {
   })
   test("only Responses carries store=false, never Chat Completions", () => {
     const input = { model: CONFIDENTIAL_MODEL, store: false }
-    const allowed = new Set([CONFIDENTIAL_MODEL])
+    const allowed = trustedOnly
     expect(confidentialRequest(input, allowed)).not.toHaveProperty("store")
     expect(confidentialRequest(input, allowed, true).store).toBe(false)
   })
@@ -104,9 +229,7 @@ describe("confidential model boundary", () => {
     { base_url: "https://other.test" },
   ]) {
     test(`rejects request override ${JSON.stringify(patch)}`, () => {
-      expect(() =>
-        confidentialRequest({ model: CONFIDENTIAL_MODEL, ...patch }, new Set([CONFIDENTIAL_MODEL])),
-      ).toThrow()
+      expect(() => confidentialRequest({ model: CONFIDENTIAL_MODEL, ...patch }, trustedOnly)).toThrow()
     })
   }
 })
