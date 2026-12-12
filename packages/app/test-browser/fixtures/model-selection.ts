@@ -292,6 +292,23 @@ test("restores durable agents even when the agent selector is hidden", () => {
   expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "high" })
 })
 
+test("NYTE shows older verified models but never replaces an unavailable Trusted default", () => {
+  const providerID = "trustedrouter"
+  const f = fixture({ config: { providerID, model: "nyte/trusted" } })
+  const choice = { providerID, modelID: "z-ai/glm-5.3" }
+
+  f.set("providers", [{ ...f.state.providers[0], id: providerID, name: "NYTE TrustedRouter" }])
+  f.set("models", [choice.modelID, "nyte/confidential"].map((id) => ({ ...f.state.models[0], id, modelID: id, providerID })))
+  const { local } = f.mount()
+
+  expect(local.model.current()).toBeUndefined()
+  expect(local.model.visible(choice)).toBe(true)
+  local.model.set(choice)
+  expect(local.model.current()?.id).toBe(choice.modelID)
+  f.setPreferences("user", [{ ...choice, visibility: "hide" }])
+  expect(local.model.visible(choice)).toBe(false)
+})
+
 test("waits for initial configuration and reloads it after reconnecting", () => {
   const f = fixture({ config: "provider/b" })
   f.set("configLoaded", false)

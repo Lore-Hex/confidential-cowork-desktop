@@ -8,7 +8,20 @@ import { confidentialEnvironment, confidentialRuntimeConfig } from "../src/main/
 
 const root = await mkdtemp(join(tmpdir(), "trusted-cowork-runtime-"))
 
-let calls = 0
+const calls: string[] = []
+
+const toolCalls: string[] = []
+
+const chat = "benthecarman/inkling-2-small-uncensored"
+
+const named = "z-ai/glm-5.3"
+
+const choices = new Map([
+  ["nyte/trusted", { tools: true, vision: false }],
+  ["nyte/confidential", { tools: true, vision: false }],
+  [named, { tools: true, vision: true }],
+  [chat, { tools: false, vision: false }],
+])
 
 const provider = Bun.serve({
   hostname: "127.0.0.1",
@@ -17,12 +30,26 @@ const provider = Bun.serve({
     assert.equal(new URL(request.url).pathname, "/v1/chat/completions")
     assert.equal(request.headers.get("authorization"), `Bearer ${"x".repeat(64)}`)
 
-    const body = Schema.decodeUnknownSync(Schema.Struct({ model: Schema.String, stream: Schema.optional(Schema.Boolean) }))(
-      await request.json(),
-    )
+    const body = Schema.decodeUnknownSync(
+      Schema.Struct({
+        model: Schema.String,
+        stream: Schema.optional(Schema.Boolean),
+        tools: Schema.optional(Schema.Json),
+        tool_choice: Schema.optional(Schema.Json),
+        parallel_tool_calls: Schema.optional(Schema.Json),
+      }),
+    )(await request.json())
 
-    assert.equal(body.model, "nyte/trusted")
-    calls++
+    assert.ok(choices.has(body.model))
+
+    if (body.model === chat) {
+      assert.equal(body.tools, undefined)
+      assert.equal(body.tool_choice, undefined)
+      assert.equal(body.parallel_tool_calls, undefined)
+    }
+
+    if (Array.isArray(body.tools) && body.tools.length) toolCalls.push(body.model)
+    calls.push(body.model)
 
     const result = {
       id: "test-completion",
@@ -44,9 +71,7 @@ const provider = Bun.serve({
   },
 })
 
-const config = confidentialRuntimeConfig(`http://127.0.0.1:${provider.port}/v1`, "x".repeat(64), [
-  "nyte/trusted",
-])
+const config = confidentialRuntimeConfig(`http://127.0.0.1:${provider.port}/v1`, "x".repeat(64), choices)
 
 let runtime: Awaited<ReturnType<typeof startConfidentialProcess>> | undefined
 
@@ -103,12 +128,48 @@ try {
   )
   assert.equal(providers.data[0].name, "NYTE TrustedRouter")
   const models = await read("/api/model")
-  assert.deepEqual(models.data.map((m: { id: string }) => m.id).sort(), [
-    "nyte/trusted",
-  ])
+  assert.deepEqual(models.data.map((m: { id: string }) => m.id).sort(), [...choices.keys()].sort())
+
+  for (const model of models.data) {
+    const choice = choices.get(model.id)
+    assert.equal(model.capabilities.tools, choice?.tools)
+    assert.equal(model.capabilities.input.includes("image"), choice?.vision)
+  }
+
   const generated = await read("/api/experimental/generate", { prompt: "Reply PONG" })
   assert.equal(generated.data.text, "PONG")
-  assert.equal(calls, 1)
+
+  for (const id of ["nyte/confidential", named, chat]) {
+    const result = await read("/api/experimental/generate", {
+      prompt: "Reply PONG",
+      model: { providerID: "trustedrouter", id },
+    })
+
+    assert.equal(result.data.text, "PONG")
+  }
+
+  assert.deepEqual(calls, [...choices.keys()])
+
+  for (const id of [named, chat]) {
+    const before = calls.length
+
+    const created = await read("/api/session", {
+      title: "Picker smoke",
+      location: { directory: root },
+      model: { providerID: "trustedrouter", id },
+    })
+
+    const path = `/api/session/${created.data.id}`
+
+    await read(path + "/prompt", { text: "PING" })
+    await read(`/api/experimental/session/${created.data.id}/wait`, {})
+    const transcript = await read(path + "/message")
+    assert.ok(JSON.stringify(transcript.data).includes("PONG"), "missing session reply")
+    assert.deepEqual(calls.slice(before), [id])
+  }
+
+  assert.deepEqual(toolCalls, [named])
+
   const session = await read("/api/session", { location: { directory: root } })
 
   const permission = await read(`/api/session/${session.data.id}/permission`, {

@@ -4,7 +4,7 @@
 
 - Upstream: OpenCode `dev` (its default branch), version 2.5.1.
 - Pinned upstream commit: `eaf9fba1d2a77e813484ecaa54c0617dd4ab672f` (December 10 update).
-- Candidate desktop version: `0.5.0-alpha.4`.
+- Candidate desktop version: `0.5.0-alpha.5`.
 - Rebuilt on December 3, 2026, rather than merging the old fork's accumulated conflicts.
 - Upstream license and attribution remain intact.
 
@@ -12,15 +12,21 @@
 
 The desktop owns its loopback runtime and never adopts a normal OpenCode daemon.
 TrustedRouter PKCE and OS-encrypted credentials remain in the main process. The
-SDK bridge retains `https://api.confidential.trustedrouter.com/v1` and exposes only
-`nyte/trusted`. The canonical Trusted pool must advertise prepaid access, tier 4,
-attested gateway, E2EE, confidential compute, zero retention, chat and tools.
+SDK bridge retains `https://api.confidential.trustedrouter.com/v1`. NYTE TrustedRouter
+defaults to `nyte/trusted` (tier 4, Tinfoil first then PrivateMode). The picker
+also offers `nyte/confidential` and individually eligible named chat models.
+For a named model each eligible prepaid endpoint must itself advertise tier 3
+or 4, an attested gateway, E2EE, confidential compute and zero retention.
+The model's aggregate rating cannot qualify other providers. Tool support is
+checked on those same endpoints. Chat-only models cannot receive tool definitions.
+The Confidential pool uses providers from its verified tool-capable candidates.
 The confidential hostname requires the exact ingress field
-`provider.min_privacy="confidential"`. The locked `nyte/trusted` model
+`provider.min_privacy="confidential"`. The `nyte/trusted` model
 adds the stricter tier 4 requirement on every candidate, including retries.
 Sending `"trusted"` as this hostname's ingress field fails before authorization.
-The gateway may select Tinfoil first, then PrivateMode, subject to verification
-and request eligibility. Explicit no-fallback requests stay single-route.
+The bridge pins each named request to its selected model and eligible providers,
+preferring Tinfoil where available. Explicit no-fallback requests stay single-route.
+Unavailable selections require an explicit change, not a different default.
 Project/global configuration cannot replace that provider or relax tool approvals. No alternative API host is used on failure.
 
 Remote-server, pairing, browser, updater and debug GUI plugins are excluded from

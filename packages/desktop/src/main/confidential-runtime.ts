@@ -1,7 +1,15 @@
 import { join } from "node:path"
 
-export function confidentialRuntimeConfig(baseURL: string, token: string, models: Iterable<string>) {
-  return JSON.stringify({ baseURL, token, models: [...models] })
+export function confidentialRuntimeConfig(
+  baseURL: string,
+  token: string,
+  models: ReadonlyMap<string, { tools: boolean; vision: boolean }>,
+) {
+  return JSON.stringify({
+    baseURL,
+    token,
+    models: Array.from(models, ([id, { tools, vision }]) => ({ id, tools, vision })),
+  })
 }
 
 export function confidentialEnvironment(root: string, config: string) {

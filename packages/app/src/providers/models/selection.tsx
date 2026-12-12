@@ -411,7 +411,15 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       }
     }
 
-    const fallback = createMemo(() => firstModel(configuredModel, recentModel, defaultModel))
+    const fallback = createMemo(() => {
+      const configured = configuredModel()
+
+      // A missing Trusted pool requires a deliberate choice, not a silent downgrade.
+      if (configured?.providerID === "trustedrouter" && configured.modelID === "nyte/trusted")
+        return firstModel(configuredModel)
+
+      return firstModel(configuredModel, recentModel, defaultModel)
+    })
 
     const durable = () => {
       const session = id()

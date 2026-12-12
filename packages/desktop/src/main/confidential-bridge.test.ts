@@ -9,6 +9,7 @@ const trusted = {
     supports_chat: true,
     prepaid_available: true,
     attested_gateway: true,
+    stores_content: false,
     required_privacy_tier: 4,
     privacy_tier: 4,
     provider_e2ee: true,
@@ -73,7 +74,7 @@ for (const endpoint of ["chat/completions", "responses"]) {
 
 import { boundedJSON, startConfidentialBridge } from "./confidential-bridge"
 
-test("bridge lists only NYTE Trusted and rejects stale model selection before reading credentials", async () => {
+test("bridge excludes unverified entries and rejects stale selections before reading credentials", async () => {
   let reads = 0
 
   const bridge = await startConfidentialBridge({
@@ -90,7 +91,7 @@ test("bridge lists only NYTE Trusted and rejects stale model selection before re
   })
 
   try {
-    expect([...(await bridge.models())]).toEqual(["nyte/trusted"])
+    expect([...(await bridge.models()).keys()]).toEqual(["nyte/trusted"])
 
     const response = await fetch(bridge.url + "/chat/completions", {
       method: "POST",
@@ -100,6 +101,88 @@ test("bridge lists only NYTE Trusted and rejects stale model selection before re
 
     expect(response.ok).toBe(false)
     expect(reads).toBe(0)
+  } finally {
+    await bridge.stop()
+  }
+})
+
+test("refresh removes a named provider before credential access, without switching models", async () => {
+  let admitted = true
+  let reads = 0
+  const id = "z-ai/glm-5.3-flash"
+  const sent: unknown[] = []
+
+  const bridge = await startConfidentialBridge({
+    readKey: async () => {
+      reads++
+
+      return "test-only"
+    },
+    fetch: async (input, init) => {
+      if (String(input).endsWith("/models?include=endpoints")) {
+        const endpoint = {
+          ...trusted.trustedrouter,
+          provider: "privatemode",
+          usage_type: "Credits",
+          provider_e2ee: admitted,
+          capabilities: { tools: true, confidential: true },
+          supported_parameters: ["tools"],
+        }
+
+        return Response.json({
+          data: [
+            trusted,
+            {
+              id,
+              trustedrouter: {
+                route_kind: "model",
+                supports_chat: true,
+                prepaid_available: true,
+                endpoints: [endpoint],
+              },
+            },
+          ],
+        })
+      }
+
+      sent.push(JSON.parse(String(init?.body)))
+
+      return Response.json({ ok: true })
+    },
+  })
+
+  try {
+    const headers = { authorization: "Bearer " + bridge.token }
+    const list = await fetch(bridge.url + "/models", { headers })
+    expect((await list.json()).data).toEqual([
+      { id: "nyte/trusted", object: "model" },
+      { id, object: "model" },
+    ])
+
+    const post = () =>
+      fetch(bridge.url + "/chat/completions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model: id, allow_fallbacks: false }),
+      })
+
+    expect((await post()).ok).toBe(true)
+    admitted = false
+    bridge.invalidate()
+    expect((await post()).ok).toBe(false)
+    expect(reads).toBe(1)
+    expect(sent).toEqual([
+      {
+        model: id,
+        allow_fallbacks: false,
+        provider: {
+          only: ["privatemode"],
+          order: ["privatemode"],
+          min_privacy: "confidential",
+          data_collection: "deny",
+        },
+      },
+    ])
   } finally {
     await bridge.stop()
   }
@@ -125,7 +208,8 @@ test("bounded upstream JSON accepts valid data and cancels oversized bodies", as
 })
 
 test("SDK bridge preserves streams and tools while enforcing privacy", async () => {
-  const requests: { url: string; body: Record<string, import("effect/Schema").Json>; authorization: string | null }[] = []
+  const requests: { url: string; body: Record<string, import("effect/Schema").Json>; authorization: string | null }[] =
+    []
 
   const bridge = await startConfidentialBridge({
     readKey: async () => "real-secret",

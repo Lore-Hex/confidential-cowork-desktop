@@ -8,45 +8,153 @@ function record(value: Schema.Json | undefined): Record<string, Schema.Json> {
   return Schema.is(JsonRecord)(value) ? value : {}
 }
 
-export function confidentialModels(payload: Schema.Json) {
+type Route = {
+  tools: boolean
+  vision: boolean
+  providers: string[]
+}
+
+export type ConfidentialRoutes = ReadonlyMap<string, Route>
+
+function verified(route: Record<string, Schema.Json>) {
+  return (
+    (route.privacy_tier === 3 || route.privacy_tier === 4) &&
+    route.attested_gateway === true &&
+    route.provider_e2ee === true &&
+    route.provider_confidential_compute === true &&
+    route.provider_zero_data_retention === true &&
+    route.stores_content === false
+  )
+}
+
+function supportsTools(model: Record<string, Schema.Json>) {
+  return Array.isArray(model.supported_parameters) && model.supported_parameters.includes("tools")
+}
+
+function preferred(providers: string[]) {
+  const order = ["tinfoil", "maple"]
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+
+  return [...new Set(providers)].sort((a, b) => rank(a) - rank(b))
+}
+
+function namedRoute(route: Record<string, Schema.Json>): Route | undefined {
+  if (!Array.isArray(route.endpoints)) return
+
+  // Aggregate metadata may describe a different host than the one with tools.
+  const endpoints = route.endpoints.flatMap((value) => {
+    const endpoint = record(value)
+    const capabilities = record(endpoint.capabilities)
+    const provider = endpoint.provider
+
+    if (
+      endpoint.usage_type !== "Credits" ||
+      !verified(endpoint) ||
+      capabilities.confidential !== true ||
+      !Schema.is(Schema.String)(provider) ||
+      !/^[a-z0-9][a-z0-9_-]*$/.test(provider)
+    )
+      return []
+
+    return [
+      { provider, tools: capabilities.tools === true && supportsTools(endpoint), vision: capabilities.vision === true },
+    ]
+  })
+
+  if (!endpoints.length) return
+  const tools = endpoints.some((endpoint) => endpoint.tools)
+  const eligible = endpoints.filter((endpoint) => endpoint.tools === tools)
+
+  return {
+    tools,
+    vision: eligible.every((endpoint) => endpoint.vision),
+    providers: preferred(eligible.map((endpoint) => endpoint.provider)),
+  }
+}
+
+export function confidentialModels(payload: Schema.Json): ConfidentialRoutes {
   const data = record(payload).data
 
   if (!Array.isArray(data)) throw new Error("Confidential model catalog unavailable")
 
-  // Only the gateway may choose an endpoint. Named models never enter the desktop allowlist.
-  const available = data.some((value) => {
+  const models = new Map<string, Route>()
+  let confidential: Schema.Json[] = []
+
+  for (const value of data) {
     const model = record(value)
     const route = record(model.trustedrouter)
+    const id = model.id
 
-    return (
-      model.id === "trustedrouter/trusted" &&
-      Array.isArray(route.aliases) &&
+    if (
+      !Schema.is(Schema.String)(id) ||
+      route.supports_chat !== true ||
+      route.internal_only === true ||
+      route.configuration_hidden === true ||
+      route.prepaid_available !== true
+    )
+      continue
+
+    if (route.route_kind === "model") {
+      if (id.length > 256 || !/^(?!(?:trustedrouter|nyte)\/)[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id))
+        continue
+      const eligible = namedRoute(route)
+
+      if (eligible) models.set(id, eligible)
+      continue
+    }
+
+    if (!verified(route) || !supportsTools(model) || !Array.isArray(route.aliases)) continue
+
+    if (
+      id === "trustedrouter/trusted" &&
       route.aliases.includes(CONFIDENTIAL_MODEL) &&
       route.route_kind === "trusted_pool" &&
-      route.supports_chat === true &&
-      route.internal_only !== true &&
-      route.configuration_hidden !== true &&
-      route.prepaid_available === true &&
-      route.attested_gateway === true &&
       route.required_privacy_tier === 4 &&
-      route.privacy_tier === 4 &&
-      route.provider_e2ee === true &&
-      route.provider_confidential_compute === true &&
-      route.provider_zero_data_retention === true &&
-      Array.isArray(model.supported_parameters) &&
-      model.supported_parameters.includes("tools")
+      route.privacy_tier === 4
+    ) {
+      models.set(CONFIDENTIAL_MODEL, { tools: true, vision: false, providers: ["tinfoil", "privatemode"] })
+    }
+
+    if (
+      id === "trustedrouter/confidential" &&
+      route.aliases.includes("nyte/confidential") &&
+      route.route_kind === "e2e_pool" &&
+      route.default_min_privacy_tier === 3 &&
+      Array.isArray(route.auto_candidates)
     )
-  })
+      confidential = route.auto_candidates
+  }
 
-  if (!available) throw new Error("NYTE Trusted is unavailable")
+  const providers = preferred(
+    confidential.flatMap((id) => {
+      const route = Schema.is(Schema.String)(id) ? models.get(id) : undefined
 
-  return new Set([CONFIDENTIAL_MODEL])
+      return route?.tools && id !== CONFIDENTIAL_MODEL ? route.providers : []
+    }),
+  )
+
+  if (providers.length) models.set("nyte/confidential", { tools: true, vision: false, providers })
+
+  if (!models.size) throw new Error("No verified chat models available")
+
+  return models
 }
 
-export function confidentialRequest(value: Schema.Json, models: ReadonlySet<string>, responses = false) {
+export function confidentialRequest(value: Schema.Json, models: ConfidentialRoutes, responses = false) {
   const body = record(value)
+  const route = Schema.is(Schema.String)(body.model) ? models.get(body.model) : undefined
 
-  if (body.model !== CONFIDENTIAL_MODEL || !models.has(body.model)) throw new Error("Select NYTE Trusted")
+  if (!route) throw new Error("Select an available Trusted or Confidential model")
+
+  if (
+    !route.tools &&
+    (body.tools !== undefined ||
+      body.tool_choice !== undefined ||
+      body.functions !== undefined ||
+      body.function_call !== undefined ||
+      body.parallel_tool_calls !== undefined)
+  )
+    throw new Error("Tools are unavailable on this model")
 
   if (body.store === true || body.previous_response_id || body.conversation || body.background === true)
     throw new Error("Stored inference is unavailable")
@@ -64,11 +172,11 @@ export function confidentialRequest(value: Schema.Json, models: ReadonlySet<stri
     ...stateless,
     provider: {
       // The confidential hostname checks this literal before authorization.
-      // The locked nyte/trusted alias independently enforces tier 4 on every route.
+      // The nyte/trusted alias independently enforces tier 4, including retries.
       min_privacy: "confidential",
       data_collection: "deny",
-      order: ["tinfoil", "privatemode"],
-      only: ["tinfoil", "privatemode"],
+      order: route.providers,
+      only: route.providers,
     },
   }
 }

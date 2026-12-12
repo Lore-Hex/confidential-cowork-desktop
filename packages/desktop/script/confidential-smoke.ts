@@ -34,9 +34,11 @@ try {
     [resolve(binary)],
     confidentialEnvironment(
       root,
-      confidentialRuntimeConfig(`http://127.0.0.1:${bridge.port}/v1`, randomBytes(32).toString("base64url"), [
-        "nyte/trusted",
-      ]),
+      confidentialRuntimeConfig(
+        `http://127.0.0.1:${bridge.port}/v1`,
+        randomBytes(32).toString("base64url"),
+        new Map([["nyte/trusted", { tools: true, vision: false }]]),
+      ),
     ),
   )
   const path = `/api/provider?location[directory]=${encodeURIComponent(root)}`
