@@ -21,7 +21,7 @@ const provider = Bun.serve({
       await request.json(),
     )
 
-    assert.equal(body.model, "nyte/confidential")
+    assert.equal(body.model, "nyte/trusted")
     calls++
 
     const result = {
@@ -45,8 +45,7 @@ const provider = Bun.serve({
 })
 
 const config = confidentialRuntimeConfig(`http://127.0.0.1:${provider.port}/v1`, "x".repeat(64), [
-  "nyte/confidential",
-  "moonshotai/kimi-k2.7",
+  "nyte/trusted",
 ])
 
 let runtime: Awaited<ReturnType<typeof startConfidentialProcess>> | undefined
@@ -96,16 +95,16 @@ try {
 
   assert.ok(selected.data, "default model did not activate")
   assert.equal(selected.data.providerID, "trustedrouter")
-  assert.equal(selected.data.id, "nyte/confidential")
+  assert.equal(selected.data.id, "nyte/trusted")
   const providers = await read("/api/provider")
   assert.deepEqual(
     providers.data.map((p: { id: string }) => p.id),
     ["trustedrouter"],
   )
+  assert.equal(providers.data[0].name, "NYTE TrustedRouter")
   const models = await read("/api/model")
   assert.deepEqual(models.data.map((m: { id: string }) => m.id).sort(), [
-    "moonshotai/kimi-k2.7",
-    "nyte/confidential",
+    "nyte/trusted",
   ])
   const generated = await read("/api/experimental/generate", { prompt: "Reply PONG" })
   assert.equal(generated.data.text, "PONG")

@@ -2,9 +2,8 @@ export * as ConfidentialConfig from "./confidential.js"
 
 import { Schema } from "effect"
 import { Document, Info } from "@opencode/schema/config"
-import catalog from "./trustedrouter-catalog.json"
 
-const metadata: Record<string, { name: string; context: number; output: number }> = catalog
+const model = "nyte/trusted"
 
 const Input = Schema.Struct({
   baseURL: Schema.String,
@@ -31,15 +30,13 @@ export function document(value: string) {
     url.search ||
     url.hash ||
     !/^[A-Za-z0-9_-]{32,256}$/.test(input.token) ||
-    input.models.length === 0 ||
-    input.models.length > 10000 ||
-    !input.models.includes("nyte/confidential") ||
-    input.models.some((id) => !id || id.length > 256 || /[\s\x00-\x1f]/.test(id))
+    input.models.length !== 1 ||
+    input.models[0] !== model
   )
     throw new Error("Invalid confidential runtime capability")
 
   const info = Schema.decodeUnknownSync(Info)({
-    model: { providerID: "trustedrouter", model: "nyte/confidential" },
+    model: { providerID: "trustedrouter", model },
     update: "disable",
     share: "disabled",
     warming: false,
@@ -52,25 +49,18 @@ export function document(value: string) {
     ],
     providers: {
       trustedrouter: {
-        name: "NY Token Exchange",
+        name: "NYTE TrustedRouter",
         env: [],
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: url.href, apiKey: input.token, provider: "trustedrouter" },
-        models: Object.fromEntries(
-          input.models.map((id) => [
-            id,
-            {
-              modelID: id,
-              name: id === "nyte/confidential" ? "NYTE Confidential (automatic)" : (metadata[id]?.name ?? id),
-              capabilities: { tools: true },
-              limit: {
-                context: metadata[id]?.context ?? 32000,
-                // A coding session need not reserve the model's entire output window.
-                output: Math.min(metadata[id]?.output ?? 8192, 8192),
-              },
-            },
-          ]),
-        ),
+        models: {
+          [model]: {
+            modelID: model,
+            name: "NYTE Trusted (automatic)",
+            capabilities: { tools: true },
+            limit: { context: 32000, output: 8192 },
+          },
+        },
       },
     },
   })
