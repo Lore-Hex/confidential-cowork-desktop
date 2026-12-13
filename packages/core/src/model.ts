@@ -1,4 +1,5 @@
 import { Model } from "@opencode/schema/model"
+import { ConfidentialConfig } from "./config/confidential.js"
 import { Provider } from "./provider.js"
 import type { DeepMutable } from "./schema.js"
 import { Context, Effect, Layer, Schema, Stream } from "effect"
@@ -365,7 +366,7 @@ const layer = Layer.effect(
           return model?.enabled ? model : undefined
         }
         const configured = enabled(value.data.defaultModel)
-        if (configured) return configured
+        if (configured || ConfidentialConfig.enabled) return configured
         // Without a configured default, follow the last unarchived top-level Session, across all projects.
         const recent = yield* db
           .select({ model: SessionTable.model })
@@ -381,6 +382,8 @@ const layer = Layer.effect(
         )
       }),
       small: Effect.fn("Model.small")(function* (providerID) {
+        // A background title must use the same route as the selected conversation.
+        if (ConfidentialConfig.enabled) return
         const value = yield* read()
         const models = value.available.filter(
           (model) =>

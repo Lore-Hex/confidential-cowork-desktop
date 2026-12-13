@@ -623,6 +623,20 @@ fn the_shell_output_dialog_waits_while_the_server_holds_back_a_live_character() 
 }
 
 #[test]
+fn toggling_subagent_activity_returns_to_the_first_row() {
+    let harness = mount_family();
+    harness.app.press("down");
+    assert!(harness.wait(|harness| harness.rows().len() == 3));
+    let rows = harness.rows();
+    harness.app.press("down");
+    assert!(harness.wait(|harness| harness.focused() == [rows[1]]));
+    harness.app.press("ctrl+a");
+    harness.settle();
+    harness.app.press("ctrl+a");
+    assert!(harness.wait(|harness| harness.focused() == [rows[0]]), "{}", harness.app.text());
+}
+
+#[test]
 fn the_subagent_selection_follows_the_keys_while_subagents_stream_under_a_resting_pointer() {
     let harness = mount_family();
     harness.app.press("down");

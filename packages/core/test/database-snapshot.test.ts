@@ -21,6 +21,8 @@ describe("TestDatabase", () => {
   it.live("a raw deserialized copy starts with foreign keys and the busy timeout off", () =>
     Effect.sync(() => {
       const source = new Sqlite(":memory:")
+      // SQLite can serialize an untouched in-memory database as zero bytes.
+      source.run("CREATE TABLE snapshot_fixture (id INTEGER)")
       source.run("PRAGMA foreign_keys = ON")
       const copy = Sqlite.deserialize(source.serialize())
       const pragmas = {

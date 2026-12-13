@@ -4517,6 +4517,12 @@ dependencies = [
 
 [[package]]
 name = "pollster"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
+
+[[package]]
+name = "pollster"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc6355899e1c9462875b6757c79f3caa011a1fdae12bbb1a2e72dd1f234f8336"
@@ -4945,9 +4951,13 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "percent-encoding",
+ "pollster 0.4.0",
  "raw-window-handle",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
  "web-sys",
  "windows-sys 0.61.2",
 ]
@@ -5024,7 +5034,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "parley",
  "png",
- "pollster",
+ "pollster 1.0.1",
  "procwatch",
  "raw-window-handle",
  "rfd",
@@ -5187,7 +5197,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "parking_lot",
- "pollster",
+ "pollster 1.0.1",
  "procwatch",
  "raw-window-metal",
  "rune-core",
@@ -5335,7 +5345,7 @@ dependencies = [
  "objc2-io-surface",
  "objc2-metal 0.3.2",
  "opuscule",
- "pollster",
+ "pollster 1.0.1",
  "rune-core",
  "rune-gpu",
  "rune-image",
@@ -5483,7 +5493,7 @@ dependencies = [
  "bytemuck",
  "libc",
  "objc2 0.6.5",
- "pollster",
+ "pollster 1.0.1",
  "procwatch",
  "rune-core",
  "rune-gpu",
@@ -6724,6 +6734,23 @@ dependencies = [
  "memchr",
  "nom",
  "petgraph",
+]
+
+[[package]]
+name = "trusted-cowork"
+version = "0.6.0-alpha.1"
+dependencies = [
+ "opencode-kit",
+ "opencode-platform",
+ "rfd",
+ "rune",
+ "rune-kit-core",
+ "rune-knobs",
+ "rune-theme-opencode",
+ "security-framework",
+ "serde_json",
+ "session-view",
+ "zeroize",
 ]
 
 [[package]]

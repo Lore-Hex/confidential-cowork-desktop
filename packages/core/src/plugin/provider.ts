@@ -1,11 +1,5 @@
 import { AmazonBedrockPlugin } from "./provider/amazon-bedrock.js"
-import {
-  CerebrasPlugin,
-  KiloPlugin,
-  LLMGatewayPlugin,
-  NvidiaPlugin,
-  ZenmuxPlugin,
-} from "./provider/attribution.js"
+import { CerebrasPlugin, KiloPlugin, LLMGatewayPlugin, NvidiaPlugin, ZenmuxPlugin } from "./provider/attribution.js"
 import { AzurePlugin } from "./provider/azure.js"
 import { ChatGPTPlugin } from "./provider/chatgpt.js"
 import { ClaudeAgentPlugin } from "./provider/claude-agent/index.js"
@@ -35,40 +29,43 @@ import { SapAICorePlugin } from "./provider/sap-ai-core.js"
 import { VLLMPlugin } from "./provider/vllm.js"
 import { XAIPlugin } from "./provider/xai.js"
 import type { PluginInternal } from "./internal.js"
+import { ConfidentialConfig } from "../config/confidential.js"
 
-export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
-  AmazonBedrockPlugin,
-  AzurePlugin,
-  CerebrasPlugin,
-  ChatGPTPlugin,
-  CloudflareAIGatewayPlugin,
-  CloudflareWorkersAIPlugin,
-  DatabricksPlugin,
-  DigitalOceanPlugin,
-  GithubCopilotPlugin,
-  GitLabPlugin,
-  GoogleAIPlanPlugin,
-  GoogleVertexPlugin,
-  KiloPlugin,
-  KongPlugin,
-  LiteLLMPlugin,
-  LLMGatewayPlugin,
-  LMStudioPlugin,
-  ModalPlugin,
-  NeonPlugin,
-  NvidiaPlugin,
-  OllamaPlugin,
-  OpencodePlugin,
-  SnowflakeCortexPlugin,
-  OpenAIPlugin,
-  OpenAIContextCapsPlugin,
-  OpenRouterPlugin,
-  PoePlugin,
-  PortkeyPlugin,
-  PromptCacheKeyPlugin,
-  SapAICorePlugin,
-  VLLMPlugin,
-  XAIPlugin,
-  ZenmuxPlugin,
-  ClaudeAgentPlugin,
-]
+export const ProviderPlugins: PluginInternal.InternalPlugin[] = ConfidentialConfig.enabled
+  ? [PromptCacheKeyPlugin]
+  : [
+      AmazonBedrockPlugin,
+      AzurePlugin,
+      CerebrasPlugin,
+      ChatGPTPlugin,
+      CloudflareAIGatewayPlugin,
+      CloudflareWorkersAIPlugin,
+      DatabricksPlugin,
+      DigitalOceanPlugin,
+      GithubCopilotPlugin,
+      GitLabPlugin,
+      GoogleAIPlanPlugin,
+      GoogleVertexPlugin,
+      KiloPlugin,
+      KongPlugin,
+      LiteLLMPlugin,
+      LLMGatewayPlugin,
+      LMStudioPlugin,
+      ModalPlugin,
+      NeonPlugin,
+      NvidiaPlugin,
+      OllamaPlugin,
+      OpencodePlugin,
+      SnowflakeCortexPlugin,
+      OpenAIPlugin,
+      OpenAIContextCapsPlugin,
+      OpenRouterPlugin,
+      PoePlugin,
+      PortkeyPlugin,
+      PromptCacheKeyPlugin,
+      SapAICorePlugin,
+      VLLMPlugin,
+      XAIPlugin,
+      ZenmuxPlugin,
+      ClaudeAgentPlugin,
+    ]

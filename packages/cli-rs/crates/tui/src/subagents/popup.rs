@@ -659,6 +659,12 @@ impl Popup {
             state.offset = 0;
         }
         self.rebuild(&tui);
+        // Ctrl+A starts at the top of the new list, as in the TypeScript composer.
+        if show == Show::All {
+            let mut state = self.state.borrow_mut();
+            state.selected = state.rows.first().and_then(|row| row.key.clone());
+            state.armed = None;
+        }
         self.draw();
     }
 

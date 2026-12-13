@@ -1,0 +1,21 @@
+[package]
+name = "trusted-cowork"
+version = "0.6.0-alpha.1"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rune = { workspace = true, features = ["metal-backend", "accessibility", "svg", "png", "jpeg", "native-file-dialog"] }
+rune-theme-opencode.workspace = true
+rune-knobs.workspace = true
+rune-kit.workspace = true
+opencode-kit = { path = "../../crates/opencode-kit" }
+opencode-platform = { path = "../../crates/opencode-platform" }
+session-view = { path = "../../crates/session-view" }
+serde_json.workspace = true
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
+rfd = "0.17"

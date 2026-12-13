@@ -26,6 +26,7 @@ import { Connection } from "@opencode/schema/connection"
 import { WellKnown } from "./wellknown.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/process"
+import { ConfidentialConfig } from "./config/confidential.js"
 import { ConfigHost } from "#config-host"
 
 const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
@@ -145,6 +146,13 @@ export const layer = (options?: Options) =>
   Layer.effect(
     Service,
     Effect.gen(function* () {
+      const locked = ConfidentialConfig.current()
+      if (locked)
+        return Service.of({
+          entries: () => Effect.succeed([locked]),
+          compatibility: () => Effect.succeed({ claude: [], agents: [] }),
+          changes: () => Stream.never,
+        })
       const fs = yield* FSUtil.Service
       const location = yield* Location.Service
       const watcher = yield* Watcher.Service

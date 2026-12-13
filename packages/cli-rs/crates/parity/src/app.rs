@@ -372,10 +372,30 @@ pub struct CheckpointResult {
     pub actual: String,
 }
 
+// X04: the Shell picker overlays the transcript with black at alpha 150. The TS drawer has
+// no backdrop. Predict the composite from the recording alone; never sample the Rust frame.
+fn shell_backdrop(expected: &mut Fixture) {
+    let dim = |color: &mut Color| {
+        let channel = |value: u8| ((u16::from(value) * (255 - 150) + 127) / 255) as u8;
+        color.r = channel(color.r);
+        color.g = channel(color.g);
+        color.b = channel(color.b);
+    };
+    for cell in &mut expected.cells {
+        dim(&mut cell.bg);
+        if cell.symbol != " " {
+            dim(&mut cell.fg);
+        }
+    }
+}
+
 /// Masks the capture and compares it with the checkpoint's recorded cells. The recorded cells are masked again, so a
 /// rectangle edited into a recording covers both sides.
 pub fn compare_checkpoint(checkpoint: &Checkpoint, actual: Fixture) -> Result<CheckpointResult, String> {
     let mut expected = Fixture::load(fixtures_dir().join(format!("{}.json", checkpoint.fixture)))?;
+    if checkpoint.fixture == "E.13b/composer/shell" {
+        shell_backdrop(&mut expected);
+    }
     apply_masks(&mut expected, &checkpoint.masks)?;
     let mut actual = actual;
     apply_masks(&mut actual, &checkpoint.masks)?;
@@ -500,6 +520,20 @@ mod tests {
             })
             .collect();
         Fixture { width: rows[0].chars().count() as u32, height: rows.len() as u32, cells }
+    }
+
+    #[test]
+    fn shell_backdrop_preserves_text_and_counts_wrong_colors() {
+        let mut expected = grid(&["x "]);
+        expected.cells[1].bg = Color::rgba(32, 32, 32, 255);
+        shell_backdrop(&mut expected);
+        let mut actual = grid(&["x "]);
+        actual.cells[0].fg = Color::rgba(105, 105, 105, 255);
+        actual.cells[1].bg = Color::rgba(13, 13, 13, 255);
+        assert!(compare(&expected, &actual).is_equal());
+        actual.cells[0].symbol = "z".to_owned();
+        actual.cells[1].bg = Color::rgba(32, 32, 32, 255);
+        assert_eq!(compare(&expected, &actual).differences, [(0, 0), (1, 0)]);
     }
 
     #[test]

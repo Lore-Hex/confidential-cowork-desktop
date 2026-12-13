@@ -117,7 +117,7 @@ pub(crate) trait Viewer {
     fn forget(&self, _host: &dyn Host, _mount: &v2::MountId, _focused: Option<String>) {}
     /// Frame `frame`'s geometry is final, and it laid the mount out: a carrier that pushes layout reads to its
     /// plugin pushes what changed now.
-    fn laid_out(&self, _mount: &v2::MountId, _frame: u64) {}
+    fn laid_out(&self, _mount: &v2::MountId, _frame: u64, _height: u16) {}
     /// A slot's first view before a solve shows a placeholder and waits for the room the solve gives it: the surface
     /// views again after its first solve, also when the room equals the terminal's size that stood in.
     fn waits_for_room(&self) -> bool {
@@ -1041,12 +1041,7 @@ impl Surface {
             give: &mut give,
             release: &mut release,
             kept: &kept,
-            // A hidden root takes no rows; its rect keeps the height of the last solve that showed it. Nor does a root
-            // sized to none, whose rect reports one row: a reported size is at least one cell.
-            laid: self.laid.get().then(|| {
-                let none = self.layout.get().is_some_and(|layout| layout.height == Some(abi::Width::Cells(0)));
-                if self.root.is_visible() && !none { self.root.rect().height as u16 } else { 0 }
-            }),
+            laid: self.laid.get().then(|| self.laid_height()),
         };
         let viewed = self.viewer.view(host, viewing);
         *self.viewed.borrow_mut() = input;
@@ -1285,9 +1280,16 @@ impl Surface {
         Rc::downgrade(&self.alive)
     }
 
+    // A hidden root keeps its last visible rect, and a zero-height root reports at least one cell.
+    // Neither should reserve rows when the mount returns.
+    fn laid_height(&self) -> u16 {
+        let none = self.layout.get().is_some_and(|layout| layout.height == Some(abi::Width::Cells(0)));
+        if self.root.is_visible() && !none { self.root.rect().height as u16 } else { 0 }
+    }
+
     /// Frame `frame`'s geometry is final and laid the mount out ([`Viewer::laid_out`]).
     pub(crate) fn laid_out(&self, frame: u64) {
-        self.viewer.laid_out(&self.id, frame);
+        self.viewer.laid_out(&self.id, frame, self.laid_height());
     }
 
     /// Whether a solve has laid its root out.
