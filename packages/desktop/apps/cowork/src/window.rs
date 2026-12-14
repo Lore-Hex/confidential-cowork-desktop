@@ -258,7 +258,7 @@ fn auth(s: &State, p: &Pal) -> El {
     }))
 }
 
-fn sidebar(s: &State, p: &Pal) -> El {
+fn sidebar(s: &State, p: &Pal, titlebar_inset: f32) -> El {
     let mut list = col().key("chats").w_full().grow(1.0).min_h(0.0).gap(3.0);
     if !s.busy && s.pending.is_none() {
         for item in &s.history {
@@ -285,7 +285,12 @@ fn sidebar(s: &State, p: &Pal) -> El {
         .padding(14.0)
         .gap(12.0)
         .fill(p.bg_deep)
-        .child(text("Trusted Cowork").font(type_::BODY).color(p.text));
+        .child(
+            row()
+                .pl(titlebar_inset)
+                .window_drag()
+                .child(text("Trusted Cowork").font(type_::BODY).color(p.text)),
+        );
     if !s.busy && s.pending.is_none() {
         bar = bar
             .child(action(p, "New chat", |s| {
@@ -303,7 +308,9 @@ fn sidebar(s: &State, p: &Pal) -> El {
         text(s.directory.clone())
             .font(type_::LABEL)
             .color(p.muted)
-            .wrap(),
+            .w_full()
+            .truncate_middle()
+            .help(&s.directory),
     )
     .child(list.scroll(ScrollSpec::default()))
     .child(action(p, "Sign out", |s| {
@@ -417,7 +424,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(p.bg_base)
-        .child(sidebar(s, p))
+        .child(sidebar(s, p, cx.titlebar_inset()))
         .child(main)
         .children(session_view::overlays(s, p, cx))
 }
@@ -432,6 +439,10 @@ pub fn launch() {
     };
     App::new(spec)
         .args([])
+        .chrome(rune::Chrome {
+            traffic_lights: Some((14.0, 15.0)),
+            ..rune::Chrome::DEFAULT
+        })
         .gpu_backend(rune::GpuBackend::Metal)
         .run();
 }
