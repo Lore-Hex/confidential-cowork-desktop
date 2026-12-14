@@ -1,0 +1,20 @@
+{
+  "name": "@nyte/cowork",
+  "private": true,
+  "version": "0.6.0-alpha.1",
+  "type": "module",
+  "scripts": {
+    "test": "bun test src --timeout 30000",
+    "typecheck": "bun check --no-script -p tsconfig.json",
+    "typecheck:tsc": "tsc --noEmit",
+    "build": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main/host.ts --outfile dist/cowork-host"
+  },
+  "dependencies": {
+    "@lore-hex/trusted-router": "0.4.0",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

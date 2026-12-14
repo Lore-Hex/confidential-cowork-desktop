@@ -1,4 +1,51 @@
-# Trusted CoWork rebuild candidate
+# Trusted Cowork for Rune
+
+## 0.6.0-alpha.1 candidate
+
+OpenCode source: anomalyco/opencode (repository 975734319), dev
+`abe58486108b6112f0089965a1e696ce82ae693f`. The starting tree is Rune, not the old
+Electron desktop. The second parent retains the history of the Cowork controls
+from `3a9391bba1278477ab59c2d8aa50b28962f5a9e7`.
+
+The macOS entry point is `packages/desktop/apps/cowork`, not the ordinary
+OpenCode executable. It embeds Rune's native session-view timeline and composer
+and the opencode-kit transcript parser. Do not package the unrestricted
+launcher, server discovery, plugin host, remote pairing, browser or updater.
+The empty session contains no background logo. The model selector is labeled
+NYTE TrustedRouter. The only default is nyte/trusted, tier 4, Tinfoil followed
+by PrivateMode. A missing selection requires an explicit user choice.
+
+The native process uses Keychain. The SDK host in `packages/cowork` uses
+the same TrustedRouter S256 flow, authenticated loopback bridge and live
+eligibility policy. Only this bundled helper receives the key on a private
+pipe. The local engine gets a scoped bridge capability and its own password.
+Use of the SDK is restricted to the existing auth origin and confidential
+ingress. The UI does not accept server addresses. The CLI is built from this
+tree without the embedded browser app. Tool grants are per request and
+per session; there is no persistent Allow button.
+
+The production app identifier and data root are unchanged. Electron safeStorage
+credentials are not imported. Existing users must sign in again with PKCE;
+never attempt to extract a key from a previous profile. Use a synthetic profile
+to verify conversation migration and stored model selections before release.
+Debug builds use a separate .rune-dev profile and Keychain service.
+
+From `packages/cowork`, run `bun run test`, `bash bundle-macos.sh dev`
+and `bun package-smoke.ts --dev` with Bun 1.4.4 and rustup on PATH. The
+runtime test uses a simulated provider. The package smoke checks the native
+layout and the actual SDK's PKCE URL and cancellation without a credential.
+Neither test authorizes live use or validates encrypted inference.
+
+The unsigned release staging commands are `bash bundle-macos.sh release` and
+`bun package-smoke.ts`. Release requires CI on both architectures, reviewed
+signing of both helpers and the native app, notarization of app and DMG,
+provenance, independent checksums and Gatekeeper, then signed-app login,
+streaming, tool execution/denial, restart, migration and sign-out. Do not
+publish from this script or use the old Electron signing command.
+
+## Historical Electron notes
+
+The following entries are historical and do not describe the Rune builds.
 
 ## Source
 

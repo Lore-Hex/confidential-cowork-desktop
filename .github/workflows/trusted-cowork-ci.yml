@@ -30,8 +30,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
           rg --version
       - run: bun run check
-      - working-directory: packages/desktop
-        run: bun test src/main electron-builder.config.test.ts --timeout 30000
+      - working-directory: packages/cowork
+        run: bun run test
       - working-directory: packages/core
         run: bun run script/test.ts
       - working-directory: packages/ai
@@ -43,14 +43,35 @@ jobs:
           OPENCODE_CHANNEL: prod
           OPENCODE_TARGET: linux-x64-baseline
         run: |
-          export OPENCODE_VERSION="$(node -p 'require("../desktop/package.json").version')"
-          bun run script/build.ts --single --baseline --skip-install
+          export OPENCODE_VERSION="$(node -p 'require("../cowork/package.json").version')"
+          bun run script/build.ts --single --baseline --skip-web-ui --skip-install
+      - working-directory: packages/cowork
+        run: bun confidential-runtime-smoke.ts ../cli/dist/cli-linux-x64-baseline/bin/opencode
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
       - working-directory: packages/desktop
-        env:
-          OPENCODE_CHANNEL: prod
         run: |
-          export OPENCODE_VERSION="$(node -p 'require("./package.json").version')"
-          export OPENCODE_CLI_DIST="$GITHUB_WORKSPACE/packages/cli/dist"
-          bun run build
-          bun scripts/confidential-runtime-smoke.ts
-          xvfb-run -a bun scripts/confidential-desktop-smoke.ts
+          rustup toolchain install
+          cargo fmt -p trusted-cowork --check
+          cargo clippy --locked -p trusted-cowork --no-deps -- -D warnings
+      - working-directory: packages/cowork
+        run: |
+          bun run test
+          bash bundle-macos.sh release
+          bun package-smoke.ts
