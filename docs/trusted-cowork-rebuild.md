@@ -1,6 +1,13 @@
 # Trusted Cowork for Rune
 
-## 0.6.0-alpha.1 candidate
+## 0.6.0-alpha.2 candidate
+
+OpenCode source: anomalyco/opencode (repository 975734319), dev
+`9fab95d6808dc494a80bc3a9eb5da228249ae08f`. This integrates 138 commits since the
+first Rune release. The TrustedRouter catalog overlay is preserved and new
+upstream provider plugins remain outside the confidential runtime.
+
+## 0.6.0-alpha.1 release
 
 OpenCode source: anomalyco/opencode (repository 975734319), dev
 `abe58486108b6112f0089965a1e696ce82ae693f`. The starting tree is Rune, not the old
