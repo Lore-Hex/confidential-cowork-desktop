@@ -1,6 +1,14 @@
 # Trusted Cowork for Rune
 
-## 0.6.0-alpha.2 candidate
+## 0.6.0-alpha.3 candidate
+
+OpenCode source: anomalyco/opencode (repository 975734319), dev
+`34daa57e57217b75cb14ed445b860c729a066534`. This integrates 176 commits since
+alpha.2. The upstream stash oracle now awaits the same asynchronous operations
+as the prior Cowork fix. The desktop workspace retains the Cowork app alongside
+the upstream Rune update.
+
+## 0.6.0-alpha.2 release
 
 OpenCode source: anomalyco/opencode (repository 975734319), dev
 `9fab95d6808dc494a80bc3a9eb5da228249ae08f`. This integrates 138 commits since the
