@@ -4,8 +4,9 @@
 //   bun E.4-stash.ts <ts-root> <state>    stdin: [op]; the real PromptStashProvider on <state>
 //
 // An op is {list: true}, which prints the entries' texts, {push: prompt}, {pop: true}, which prints the
-// popped text or null, or {remove: index}. Wait for the provider to load <state>/prompt-stash.jsonl
-// even when it needs no rewrite. Prints one JSON array of results.
+// popped text or null, or {remove: index}, which removes the entry at that index of the list. The provider
+// loads <state>/prompt-stash.jsonl first, which rewrites the file as TypeScript serializes it. Each change
+// reads and writes the file under its lock and settles once written. Prints one JSON array of results.
 
 import { mount } from "../lib/provider"
 
@@ -29,6 +30,7 @@ const { app, value: stash } = await mount<{
 })
 
 const output: unknown[] = []
+// The provider watches <state> until the renderer goes: a failed op must still end the process, not hang the test.
 try {
   await stash.loaded
   for (const op of ops) {

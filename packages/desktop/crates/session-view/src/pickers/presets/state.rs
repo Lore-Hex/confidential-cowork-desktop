@@ -119,7 +119,6 @@ pub enum Entry<'a> {
     },
     Heading {
         label: String,
-        count: Option<usize>,
     },
     Moved,
     Found {
@@ -295,13 +294,13 @@ fn valid_presets_inner<'a>(
     let entries: Vec<ValidPreset<'_>> = presets_list_inner(pk, agent)
         .into_iter()
         .enumerate()
-        .filter_map(|(index, saved)| {
-            let preset = resolve_preset(pk, &saved);
+        .filter_map(|(index, mut preset)| {
             let model = pk
                 .catalog
                 .models
                 .find_key(&preset.key())
                 .filter(|m| !m.is_speed() && pk.prefs.visibility(&m.key) != Some(false))?;
+            preset.variant = model.resolve_effort(preset.variant.as_deref()).map(str::to_owned);
             Some(ValidPreset {
                 preset,
                 model,
@@ -431,7 +430,6 @@ pub(super) fn group_rows<'a>(
     pk: &Pickers,
     valid: &[ValidPreset<'a>],
     rows: Vec<Row<'a>>,
-    counts: bool,
 ) -> Vec<Entry<'a>> {
     let mut accounts: Vec<String> = Vec::new();
     for r in &rows {
@@ -452,7 +450,6 @@ pub(super) fn group_rows<'a>(
         if let Some(first) = group.first() {
             out.push(Entry::Heading {
                 label: model_account_name(pk, first.model),
-                count: counts.then_some(group.len()),
             });
         }
         for row in group {
@@ -518,7 +515,7 @@ pub(super) fn model_row<'a>(
         Preset {
             provider_id: model.provider().to_owned(),
             model_id: model.id().to_owned(),
-            variant: (!eff.is_empty()).then_some(eff),
+            variant: model.resolve_effort(Some(&eff)).map(str::to_owned),
             speed,
         }
     });
@@ -603,7 +600,7 @@ fn entries_inner<'a>(
                 free: filter == OfferFilter::Free,
                 count,
             }];
-            out.extend(renumber_search(group_rows(pk, &valid, sorted_hits, true)));
+            out.extend(renumber_search(group_rows(pk, &valid, sorted_hits)));
             return out;
         }
 
@@ -667,7 +664,7 @@ fn entries_inner<'a>(
             keep_named(raw_hits)
         };
         let speed_count = hits.iter().filter(|r| r.preset.speed.is_some()).count();
-        let rows = renumber_search(group_rows(pk, &valid, hits, true));
+        let rows = renumber_search(group_rows(pk, &valid, hits));
         if let Some(ids) = asked_speeds {
             let mut out = vec![Entry::Found {
                 speed: ids[0].to_owned(),
@@ -688,7 +685,6 @@ fn entries_inner<'a>(
         if !offers.is_empty() {
             out.push(Entry::Heading {
                 label: opencode_i18n::t!("model.presets.offers").to_owned(),
-                count: Some(offers.len()),
             });
             for entry in offers.into_iter().take(OFFER_ROWS) {
                 let mut row = catalog_row(entry.model, entry.speed);
@@ -705,7 +701,7 @@ fn entries_inner<'a>(
             .into_iter()
             .map(|m| catalog_row(m, None))
             .collect();
-        out.extend(group_rows(pk, &valid, all_rows, true));
+        out.extend(group_rows(pk, &valid, all_rows));
         return out;
     }
 
@@ -730,7 +726,7 @@ fn entries_inner<'a>(
         rows.push(row);
     }
     let accounts: HashSet<String> = rows.iter().map(|r| model_account(pk, r.model)).collect();
-    let grouped = group_rows(pk, &valid, rows, false);
+    let grouped = group_rows(pk, &valid, rows);
     if accounts.len() > 1 {
         grouped
     } else {

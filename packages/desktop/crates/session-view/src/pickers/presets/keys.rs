@@ -161,7 +161,7 @@ fn classify_key(pk: &Pickers, ev: &KeyEvent, tx: &Tx) -> KeyAction {
 }
 
 #[inline(never)]
-fn clear_search(pk: &mut Pickers, tx: &mut Tx) {
+pub(super) fn clear_search(pk: &mut Pickers, tx: &mut Tx) {
     pk.search.text.clear();
     pk.search.set_selection(0, 0);
     pk.preset_menu.active.clear();
@@ -213,7 +213,7 @@ pub fn handle<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let offered = active_row(s)
             .map(|row| s.pickers().speeds_for(&row.model.key))
             .unwrap_or_default();
-        if offered.len() < 2 {
+        if offered.is_empty() {
             open_speeds(s, false);
         } else if ev.key == Key::Escape {
             open_speeds(s, false);
@@ -313,14 +313,9 @@ pub fn handle<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         KeyAction::StepEffort(delta) => {
             let stepped = active_row(s).and_then(|row| {
-                let scale = effort_scale(row.model.variants.iter().map(String::as_str));
-                let next = step_effort(
-                    &scale,
-                    &row.model.variants,
-                    row.preset.variant.as_deref(),
-                    delta,
-                );
-                (next != row.preset.variant).then_some(next)
+                let scale = effort_scale(row.model.effort_levels());
+                let current = row.preset.variant.as_deref();
+                step_effort(&scale, current, delta).filter(|v| Some(v.as_str()) != current)
             });
             if let Some(next) = stepped {
                 set_effort(s, next, false);

@@ -54,6 +54,7 @@ pub enum Bind {
     Sidebar,
     SideToggle,
     OpenProject,
+    NoProject,
     SelectProject,
     ZoomIn,
     ZoomOut,
@@ -64,12 +65,14 @@ pub enum Bind {
     TabClose,
     TabCloseSession,
     TabReopen,
+    TabClosedSearch,
     TabPrev,
     TabNext,
     SessionPrev,
     SessionNext,
     UnseenPrev,
     UnseenNext,
+    NextAttention,
     JumpToMessage,
     MessagePrev,
     MessageNext,
@@ -200,6 +203,7 @@ fn table() -> Vec<Binding> {
         // ⌘O opens Quick Open; Open project keeps it inside the project dialog and picker, where
         // Desktop registers `project.open` while its location dialog is mounted.
         scoped(OpenProject, "project.open", key!("command.project.open"), General, view(base::Bind::OpenProject)),
+        hidden(NoProject, "project.none", key!("navigation.section.noProject"), General, on("mod+alt+n")),
         row(SelectProject, "project.select", key!("session.new.project.search"), General, on("mod+shift+o")),
         // The app menu's View items: Desktop's Settings has no row for them.
         unlisted(ZoomIn, "view.zoomIn", key!("desktop.menu.zoomIn"), General, view(base::Bind::ZoomIn)),
@@ -213,12 +217,18 @@ fn table() -> Vec<Binding> {
         // `titlebar.tsx:480-486`: the session tab, even while a pane's tab would take Ctrl+W.
         row(TabCloseSession, "tab.closeSession", key!("command.tab.closeSession"), General, on("mod+alt+w")),
         row(TabReopen, "tab.reopenClosed", key!("command.tab.reopenClosed"), General, on("mod+shift+t")),
+        // Search recently closed tabs (opencode#66196): Ctrl+H off macOS; unbound on macOS
+        // to avoid Cmd+H (system Hide) and Cocoa Ctrl+H (deleteBackward).
+        row(TabClosedSearch, "tab.closedSearch", key!("session.tabs.closed.search"), General, on("ctrl+h").on(Mac, "none")),
+        // `opencode#53379`: macOS also binds ⇧⌘[ / ⇧⌘] for window tab cycling; focused side panes
+        // still consume them first via `PaneTabPrev` / `PaneTabNext` in `panels_key`.
         scoped(
             TabPrev,
             "tab.prev",
             key!("rune.command.tab.previous"),
             Navigation,
             on("mod+alt+left, ctrl+shift+tab")
+                .on(Mac, "mod+alt+left, mod+shift+[, ctrl+shift+tab")
                 .on(Windows, "ctrl+shift+tab, mod+alt+left")
                 .on(Linux, "ctrl+shift+tab, mod+alt+left"),
         ),
@@ -228,6 +238,7 @@ fn table() -> Vec<Binding> {
             key!("rune.command.tab.next"),
             Navigation,
             on("mod+alt+right, ctrl+tab")
+                .on(Mac, "mod+alt+right, mod+shift+], ctrl+tab")
                 .on(Windows, "ctrl+tab, mod+alt+right")
                 .on(Linux, "ctrl+tab, mod+alt+right"),
         ),
@@ -235,6 +246,8 @@ fn table() -> Vec<Binding> {
         row(SessionNext, "session.next", key!("command.session.next"), Session, on("alt+down")),
         row(UnseenPrev, "session.previous.unseen", key!("command.session.previous.unseen"), Session, on("shift+alt+up")),
         row(UnseenNext, "session.next.unseen", key!("command.session.next.unseen"), Session, on("shift+alt+down")),
+        // `model.ts` `NEXT_ATTENTION_COMMAND`: skips unread rows; approval/question only.
+        row(NextAttention, "session.next.attention", key!("command.session.next.attention"), Session, on("alt+j")),
         // `use-session-commands.tsx:674-681`.
         row(JumpToMessage, "session.jumpToMessage", key!("dialog.jump.title"), Session, on("mod+alt+g")),
         // `use-session-commands.tsx:636-653`.
@@ -288,7 +301,7 @@ fn table() -> Vec<Binding> {
         hidden(PaneTabPrev, "file.tab.prev", key!("rune.command.file.tab.previous"), Navigation, on("mod+shift+[")),
         hidden(PaneTabNext, "file.tab.next", key!("rune.command.file.tab.next"), Navigation, on("mod+shift+]")),
         hidden(TreeToggle, "fileTree.toggle", key!("ui.sessionReviewV2.toggleSidebar"), Session, on("mod+\\")),
-        hidden(CopySelection, "edit.copy", key!("ui.message.copy"), General, on("mod+c")),
+        hidden(CopySelection, "edit.copy", key!("ui.message.copy"), General, on("mod+c").on(Windows, "mod+c, ctrl+insert").on(Linux, "mod+c, ctrl+insert")),
         // The terminal's own keys (`terminal-key-event.ts`, `terminal.tsx`): ⌘ chords on macOS;
         // on Windows, Ctrl+V also pastes (matching Windows Terminal, VS Code, and Edit › Paste);
         // on Linux, Ctrl belongs to the shell, so copy and paste add Shift.
@@ -386,7 +399,8 @@ pub fn hits<'a>(ev: &'a KeyEvent, tx: &'a Tx) -> impl Iterator<Item = Bind> + 'a
 }
 
 impl Bind {
-    const TABS: [Bind; 9] = [Bind::Tab1, Bind::Tab2, Bind::Tab3, Bind::Tab4, Bind::Tab5, Bind::Tab6, Bind::Tab7, Bind::Tab8, Bind::Tab9];
+    /// Numbered navigation chords, also used to pick projects while the picker has focus.
+    pub const TABS: [Bind; 9] = [Bind::Tab1, Bind::Tab2, Bind::Tab3, Bind::Tab4, Bind::Tab5, Bind::Tab6, Bind::Tab7, Bind::Tab8, Bind::Tab9];
 
     pub fn binding(self) -> &'static Binding {
         &TABLE[self as usize]

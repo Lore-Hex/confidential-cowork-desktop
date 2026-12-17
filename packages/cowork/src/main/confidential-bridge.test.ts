@@ -106,8 +106,10 @@ test("bridge excludes unverified entries and rejects stale selections before rea
   }
 })
 
-test("refresh removes a named provider before credential access, without switching models", async () => {
+test("refresh cannot weaken the displayed tier or add an undisclosed provider before inference", async () => {
   let admitted = true
+  let tier = 4
+  let provider = "privatemode"
   let reads = 0
   const id = "z-ai/glm-5.3-flash"
   const sent: unknown[] = []
@@ -122,7 +124,8 @@ test("refresh removes a named provider before credential access, without switchi
       if (String(input).endsWith("/models?include=endpoints")) {
         const endpoint = {
           ...trusted.trustedrouter,
-          provider: "privatemode",
+          provider,
+          privacy_tier: tier,
           usage_type: "Credits",
           provider_e2ee: admitted,
           capabilities: { tools: true, confidential: true },
@@ -167,6 +170,14 @@ test("refresh removes a named provider before credential access, without switchi
       })
 
     expect((await post()).ok).toBe(true)
+    tier = 3
+    bridge.invalidate()
+    expect((await post()).ok).toBe(false)
+    tier = 4
+    provider = "tinfoil"
+    bridge.invalidate()
+    expect((await post()).ok).toBe(false)
+    provider = "privatemode"
     admitted = false
     bridge.invalidate()
     expect((await post()).ok).toBe(false)

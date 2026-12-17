@@ -9,6 +9,7 @@ function record(value: unknown): Record<string, Schema.Json> {
 }
 
 type Route = {
+  privacyTier: 3 | 4
   tools: boolean
   vision: boolean
   providers: string[]
@@ -38,7 +39,7 @@ function preferred(providers: string[]) {
   return [...new Set(providers)].sort((a, b) => rank(a) - rank(b))
 }
 
-function namedRoute(route: Record<string, Schema.Json>): Route | undefined {
+function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | undefined {
   if (!Array.isArray(route.endpoints)) return
 
   // Aggregate metadata may describe a different host than the one with tools.
@@ -52,12 +53,18 @@ function namedRoute(route: Record<string, Schema.Json>): Route | undefined {
       !verified(endpoint) ||
       capabilities.confidential !== true ||
       !Schema.is(Schema.String)(provider) ||
-      !/^[a-z0-9][a-z0-9_-]*$/.test(provider)
+      !/^[a-z0-9][a-z0-9_-]*$/.test(provider) ||
+      (shown && (!shown.providers.includes(provider) || (shown.privacyTier === 4 && endpoint.privacy_tier !== 4)))
     )
       return []
 
     return [
-      { provider, tools: capabilities.tools === true && supportsTools(endpoint), vision: capabilities.vision === true },
+      {
+        provider,
+        trusted: endpoint.privacy_tier === 4,
+        tools: capabilities.tools === true && supportsTools(endpoint),
+        vision: capabilities.vision === true,
+      },
     ]
   })
 
@@ -66,13 +73,17 @@ function namedRoute(route: Record<string, Schema.Json>): Route | undefined {
   const eligible = endpoints.filter((endpoint) => endpoint.tools === tools)
 
   return {
+    // A badge describes the entire selectable route, including allowed retries.
+    privacyTier: eligible.every((endpoint) => endpoint.trusted) ? 4 : 3,
     tools,
     vision: eligible.every((endpoint) => endpoint.vision),
     providers: preferred(eligible.map((endpoint) => endpoint.provider)),
   }
 }
 
-export function confidentialModels(payload: unknown): ConfidentialRoutes {
+// The picker is fixed for the lifetime of the engine. Refreshes can revoke a
+// route but must not silently expand the displayed providers or lower its tier.
+export function confidentialModels(payload: unknown, presented?: ConfidentialRoutes): ConfidentialRoutes {
   const data = record(payload).data
 
   if (!Array.isArray(data)) throw new Error("Confidential model catalog unavailable")
@@ -97,7 +108,8 @@ export function confidentialModels(payload: unknown): ConfidentialRoutes {
     if (route.route_kind === "model") {
       if (id.length > 256 || !/^(?!(?:trustedrouter|nyte)\/)[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id))
         continue
-      const eligible = namedRoute(route)
+      if (presented && !presented.has(id)) continue
+      const eligible = namedRoute(route, presented?.get(id))
 
       if (eligible) models.set(id, eligible)
       continue
@@ -106,13 +118,19 @@ export function confidentialModels(payload: unknown): ConfidentialRoutes {
     if (!verified(route) || !supportsTools(model) || !Array.isArray(route.aliases)) continue
 
     if (
+      (!presented || presented.has(CONFIDENTIAL_MODEL)) &&
       id === "trustedrouter/trusted" &&
       route.aliases.includes(CONFIDENTIAL_MODEL) &&
       route.route_kind === "trusted_pool" &&
       route.required_privacy_tier === 4 &&
       route.privacy_tier === 4
     ) {
-      models.set(CONFIDENTIAL_MODEL, { tools: true, vision: false, providers: ["tinfoil", "privatemode"] })
+      models.set(CONFIDENTIAL_MODEL, {
+        privacyTier: 4,
+        tools: true,
+        vision: false,
+        providers: ["tinfoil", "privatemode"],
+      })
     }
 
     if (
@@ -125,15 +143,16 @@ export function confidentialModels(payload: unknown): ConfidentialRoutes {
       confidential = route.auto_candidates
   }
 
+  const pool = presented?.get("nyte/confidential")
   const providers = preferred(
     confidential.flatMap((id) => {
       const route = Schema.is(Schema.String)(id) ? models.get(id) : undefined
 
       return route?.tools && id !== CONFIDENTIAL_MODEL ? route.providers : []
     }),
-  )
+  ).filter((provider) => !presented || pool?.providers.includes(provider))
 
-  if (providers.length) models.set("nyte/confidential", { tools: true, vision: false, providers })
+  if (providers.length) models.set("nyte/confidential", { privacyTier: 3, tools: true, vision: false, providers })
 
   if (!models.size) throw new Error("No verified chat models available")
 
