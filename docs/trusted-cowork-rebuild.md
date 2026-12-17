@@ -3,11 +3,11 @@
 ## 0.6.0-alpha.3 candidate
 
 OpenCode source: anomalyco/opencode (repository 975734319), dev
-`98fc1812863c934772293aa014ccd946b0748c0d`. This integrates 314 commits since
-alpha.2, including 138 after `34daa57e57217b75cb14ed445b860c729a066534`.
-The upstream stash oracle now awaits the same asynchronous operations as the
-prior Cowork fix. Cowork retains its native folder picker and chat-only tool
-restrictions alongside the upstream Rune and permission updates.
+`e5d6b2769452a1043975da2828190c829e465f56`. This integrates 505 commits since
+alpha.2, including 191 after `98fc1812863c934772293aa014ccd946b0748c0d`.
+The shared session view and streaming code follow OpenCode 2.6.1 and Rune
+`6c45abd088ebae4649d0527bfba10c85974133b2`. Cowork keeps its own model
+picker, native folder dialog, chat-only restrictions and approval flow.
 
 ## 0.6.0-alpha.2 release
 
