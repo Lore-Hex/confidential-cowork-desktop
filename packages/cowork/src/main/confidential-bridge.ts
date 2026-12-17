@@ -50,6 +50,7 @@ export async function startConfidentialBridge(options: {
   })
 
   let cached: { models: ConfidentialRoutes; expires: number } | undefined
+  let presented: ConfidentialRoutes | undefined
   let pending: Promise<ConfidentialRoutes> | undefined
 
   const models = () => {
@@ -60,7 +61,8 @@ export async function startConfidentialBridge(options: {
       .rawRequest("GET", "/models?include=endpoints", { timeout: 10_000 })
       .then(async (response) => {
         if (!response.ok) throw new Error("Catalog unavailable")
-        const result = confidentialModels(await boundedJSON(response, 32 * 1024 * 1024))
+        const result = confidentialModels(await boundedJSON(response, 32 * 1024 * 1024), presented)
+        presented ??= result
         cached = { models: result, expires: Date.now() + 300_000 }
 
         return result

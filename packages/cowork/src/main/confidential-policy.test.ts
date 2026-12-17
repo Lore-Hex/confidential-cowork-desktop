@@ -76,6 +76,10 @@ describe("confidential model boundary", () => {
 
     const routes = confidentialModels({ data: [pool, named, maple, trusted] })
     expect(routes.size).toBe(4)
+    expect(routes.get("nyte/trusted")?.privacyTier).toBe(4)
+    expect(routes.get("nyte/confidential")?.privacyTier).toBe(3)
+    expect(routes.get(named.id)?.privacyTier).toBe(4)
+    expect(routes.get(maple.id)?.privacyTier).toBe(3)
     expect(routes.get("nyte/trusted")?.providers).toEqual(["tinfoil", "privatemode"])
     expect(routes.get("nyte/confidential")?.providers).toEqual(["tinfoil", "maple", "privatemode"])
     expect(routes.get(maple.id)?.providers).toEqual(["maple"])
@@ -85,6 +89,51 @@ describe("confidential model boundary", () => {
     expect(body.provider.order).toEqual(body.provider.only)
     expect(body.provider.min_privacy).toBe("confidential")
     expect(routes.get(named.id)?.vision).toBe(true)
+  })
+
+  test("the badge reflects the weakest eligible endpoint, not the aggregate or first provider", () => {
+    const route = (other: typeof endpoint) =>
+      confidentialModels({
+        data: [
+          { ...named, trustedrouter: { ...named.trustedrouter, privacy_tier: 4, endpoints: [endpoint, other] } },
+          { ...confidential, trustedrouter: { ...confidential.trustedrouter, privacy_tier: 4 } },
+        ],
+      })
+
+    const maple = { ...endpoint, provider: "maple", privacy_tier: 3 }
+    expect(route(maple).get(named.id)).toMatchObject({ privacyTier: 3, providers: ["tinfoil", "maple"] })
+    expect(route({ ...endpoint, privacy_tier: 3 }).get(named.id)?.privacyTier).toBe(3)
+    const excluded = route({ ...maple, provider_e2ee: false })
+    expect(excluded.get(named.id)).toMatchObject({ privacyTier: 4, providers: ["tinfoil"] })
+    expect(excluded.get("nyte/confidential")?.privacyTier).toBe(3)
+  })
+
+  test("a refresh keeps remaining named providers without expanding the confidential pool", () => {
+    const other = {
+      ...named,
+      id: "other/model",
+      trustedrouter: { ...named.trustedrouter, endpoints: [{ ...endpoint, provider: "maple", privacy_tier: 3 }] },
+    }
+    const shown = confidentialModels({ data: [named, other, confidential] })
+    const refreshed = confidentialModels(
+      {
+        data: [
+          other,
+          {
+            ...named,
+            trustedrouter: {
+              ...named.trustedrouter,
+              endpoints: [endpoint, { ...endpoint, provider: "privatemode", privacy_tier: 3 }],
+            },
+          },
+          { ...confidential, trustedrouter: { ...confidential.trustedrouter, auto_candidates: [other.id, named.id] } },
+        ],
+      },
+      shown,
+    )
+    expect(refreshed.get(named.id)).toMatchObject({ privacyTier: 4, providers: ["tinfoil"] })
+    expect(refreshed.get("nyte/confidential")?.providers).toEqual(["tinfoil"])
+    expect(refreshed.get(other.id)?.providers).toEqual(["maple"])
   })
 
   test("no automatic downgrade when Trusted disappears; named models remain selectable", () => {
@@ -111,7 +160,8 @@ describe("confidential model boundary", () => {
       ],
     })
 
-    expect(routes.get(id)).toEqual({ tools: false, vision: false, providers: ["maple"] })
+    expect(routes.get(id)).toEqual({ privacyTier: 3, tools: false, vision: false, providers: ["maple"] })
+    expect(routes.get(named.id)?.privacyTier).toBe(4)
     expect(confidentialRequest({ model: id }, routes).provider.only).toEqual(["maple"])
     expect(routes.get(named.id)?.providers).toEqual(["tinfoil"])
 

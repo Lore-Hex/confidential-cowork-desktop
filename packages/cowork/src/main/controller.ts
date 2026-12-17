@@ -90,7 +90,12 @@ export class Controller {
       event: "ready",
       directory: this.directory,
       model: CONFIDENTIAL_MODEL,
-      models: Array.from(this.models, ([id, route]) => ({ id, tools: route.tools })),
+      models: Array.from(this.models, ([id, { tools, privacyTier, providers }]) => ({
+        id,
+        tools,
+        privacyTier,
+        providers,
+      })),
     })
   }
 

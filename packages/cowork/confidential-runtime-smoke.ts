@@ -6,6 +6,7 @@ import { join, resolve } from "node:path"
 import { startConfidentialProcess } from "./src/main/service/confidential-process"
 import { confidentialEnvironment, confidentialRuntimeConfig } from "./src/main/confidential-runtime"
 import { Controller } from "./src/main/controller"
+import type { ConfidentialRoutes } from "./src/main/confidential-policy"
 
 const root = await mkdtemp(join(tmpdir(), "trusted-cowork-runtime-"))
 
@@ -17,11 +18,11 @@ const chat = "fixture/chat-only"
 
 const named = "z-ai/glm-5.3"
 
-const choices = new Map([
-  ["nyte/trusted", { tools: true, vision: false }],
-  ["nyte/confidential", { tools: true, vision: false }],
-  [named, { tools: true, vision: true }],
-  [chat, { tools: false, vision: false }],
+const choices: ConfidentialRoutes = new Map([
+  ["nyte/trusted", { tools: true, vision: false, privacyTier: 4, providers: ["tinfoil", "privatemode"] }],
+  ["nyte/confidential", { tools: true, vision: false, privacyTier: 3, providers: ["tinfoil", "chutes"] }],
+  [named, { tools: true, vision: true, privacyTier: 4, providers: ["tinfoil"] }],
+  [chat, { tools: false, vision: false, privacyTier: 3, providers: ["maple"] }],
 ])
 
 const provider = Bun.serve({
@@ -187,8 +188,7 @@ try {
   await read(`/api/session/${session.data.id}/permission/${pending[0].id}/reply`, { decision: "reject" })
   assert.deepEqual((await read(`/api/session/${session.data.id}/permission`)).data, [])
   const events: object[] = []
-  const routes = new Map(Array.from(choices, ([key, value]) => [key, { ...value, providers: ["fixture"] }]))
-  const controller = new Controller(runtime, routes, root, (event) => events.push(event))
+  const controller = new Controller(runtime, choices, root, (event) => events.push(event))
   await controller.start()
   const until = async (event: string) => {
     for (let attempt = 0; attempt < 150; attempt++) {
@@ -198,7 +198,14 @@ try {
     }
     throw new Error("Missing " + event)
   }
-  assert.equal((await until("ready")).model, "nyte/trusted")
+  const ready = await until("ready")
+  assert.equal(ready.model, "nyte/trusted")
+  assert.deepEqual(ready.models, [
+    { id: "nyte/trusted", tools: true, privacyTier: 4, providers: ["tinfoil", "privatemode"] },
+    { id: "nyte/confidential", tools: true, privacyTier: 3, providers: ["tinfoil", "chutes"] },
+    { id: named, tools: true, privacyTier: 4, providers: ["tinfoil"] },
+    { id: chat, tools: false, privacyTier: 3, providers: ["maple"] },
+  ])
   await assert.rejects(controller.handle({ action: "send", model: "openai/gpt-5", text: "PING" }))
   await controller.handle({ action: "send", model: named, text: "PING" })
   await until("done")

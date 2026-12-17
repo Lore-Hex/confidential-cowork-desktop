@@ -19,7 +19,7 @@ struct State {
     session: String,
     directory: String,
     model: String,
-    models: Vec<Value>,
+    models: Vec<ModelChoice>,
     history: Vec<Value>,
     pending: Option<Value>,
     notice: &'static str,
@@ -66,7 +66,7 @@ impl ComposerHost for State {
         if !self.ready || self.busy || self.pending.is_some() || self.edit.text.trim().is_empty() {
             return;
         }
-        if !self.models.iter().any(|m| m["id"] == self.model) {
+        if !self.models.iter().any(|m| m.id == self.model) {
             self.picker = true;
             self.notice = "Select an available model to continue.";
             return;
@@ -109,7 +109,12 @@ impl State {
     fn event(&mut self, mut v: Value) {
         match v["event"].as_str().unwrap_or_default() {
             "ready" => {
-                self.models = v["models"].as_array().cloned().unwrap_or_default();
+                self.models = v["models"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(ModelChoice::parse)
+                    .collect();
                 self.model = field(&v, "model");
                 self.directory = field(&v, "directory");
                 self.waiting = false;
@@ -321,29 +326,112 @@ fn sidebar(s: &State, p: &Pal, titlebar_inset: f32) -> El {
     }))
 }
 
-fn models(s: &State, p: &Pal) -> El {
+struct ModelChoice {
+    id: String,
+    providers: String,
+    trusted: bool,
+    tools: bool,
+}
+
+impl ModelChoice {
+    fn parse(model: &Value) -> Option<Self> {
+        let trusted = match model["privacyTier"].as_u64()? {
+            4 => true,
+            3 => false,
+            _ => return None,
+        };
+        let providers = model["providers"]
+            .as_array()?
+            .iter()
+            .map(|id| match id.as_str()? {
+                "tinfoil" => Some("Tinfoil"),
+                "privatemode" => Some("PrivateMode"),
+                "maple" => Some("Maple"),
+                "chutes" => Some("Chutes"),
+                "phala" => Some("Phala"),
+                "confidential-ai" => Some("Confidential AI"),
+                "" => None,
+                other => Some(other),
+            })
+            .collect::<Option<Vec<_>>>()?;
+        if providers.is_empty() {
+            return None;
+        }
+        Some(Self {
+            id: model["id"].as_str()?.to_owned(),
+            providers: providers.join(", "),
+            trusted,
+            tools: model["tools"].as_bool()?,
+        })
+    }
+
+    fn badge(&self) -> &'static str {
+        if self.trusted {
+            "Trusted"
+        } else {
+            "Verified/Confidential"
+        }
+    }
+
+    fn button(&self, p: &Pal, selected: bool, compact: bool) -> El {
+        let tint = if self.trusted { p.success } else { p.info };
+        let capability = if self.tools { "Tools" } else { "Chat only" };
+        let detail = format!("{}  ·  {capability}", self.providers);
+        let (button, details) = if compact {
+            (col().items_start(), col().w_full())
+        } else {
+            (row().center_y(), col().grow(1.0).min_w(0.0))
+        };
+        button
+            .w_full()
+            .gap(8.0)
+            .px(12.0)
+            .py(8.0)
+            .radius(6.0)
+            .fill(if selected { p.pressed } else { p.layer1 })
+            .hover(p.hover)
+            .label(format!("{}, {}, {detail}", self.id, self.badge()))
+            .child(
+                details
+                    .gap(3.0)
+                    .child(
+                        text(self.id.clone())
+                            .w_full()
+                            .font(type_::BODY)
+                            .color(p.text)
+                            .wrap(),
+                    )
+                    .child(
+                        text(detail)
+                            .w_full()
+                            .font(type_::LABEL)
+                            .color(p.muted)
+                            .wrap(),
+                    ),
+            )
+            .child(
+                row()
+                    .px(8.0)
+                    .py(4.0)
+                    .radius(5.0)
+                    .fill(tint.alpha(if p.dark { 0.16 } else { 0.09 }))
+                    .child(text(self.badge()).color(tint).font(type_::LABEL)),
+            )
+    }
+}
+
+fn models(s: &State, p: &Pal, compact: bool) -> El {
     let mut list = col().key("choices").gap(4.0).w_full().grow(1.0).min_h(0.0);
     for m in &s.models {
-        let id = field(m, "id");
-        let key = id.clone();
-        let label = if m["tools"] == true {
-            "Tools"
-        } else {
-            "Chat only"
-        };
-        let item = action(p, &key, move |s| {
-            s.model.clone_from(&id);
-            s.picker = false;
-            s.notice = "";
-        });
+        let id = m.id.clone();
         list = list.child(
-            row()
-                .key(key)
-                .w_full()
-                .center_y()
-                .gap(12.0)
-                .child(item.grow(1.0))
-                .child(text(label).color(p.muted).font(type_::LABEL)),
+            m.button(p, m.id == s.model, compact)
+                .key(id.clone())
+                .on_press(move |s: &mut State| {
+                    s.model.clone_from(&id);
+                    s.picker = false;
+                    s.notice = "";
+                }),
         );
     }
     col()
@@ -351,7 +439,18 @@ fn models(s: &State, p: &Pal) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(12.0)
-        .child(text("NYTE TrustedRouter").font(type_::BODY).color(p.text))
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(text("NYTE TrustedRouter").font(type_::BODY).color(p.text))
+                .child(
+                    text("Verified/Confidential & Trusted models only")
+                        .font(type_::LABEL)
+                        .color(p.muted)
+                        .wrap(),
+                ),
+        )
         .child(list.scroll(ScrollSpec::default()))
 }
 
@@ -390,24 +489,24 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     if !s.ready {
         return auth(s, p);
     }
-    let selected = if s.models.iter().any(|m| m["id"] == s.model) {
-        &s.model
-    } else {
-        "Select model"
-    };
+    let compact = cx.window_size().0 < 670.0;
     let mut main = col().h_full().min_w(0.0).grow(1.0).padding(18.0).gap(12.0);
     if !s.busy && s.pending.is_none() {
-        main = main.child(action(
-            p,
-            if s.picker { "Close models" } else { selected },
-            |s| s.picker = !s.picker,
-        ));
+        main = main.child(if s.picker {
+            action(p, "Close models", |s| s.picker = false)
+        } else if let Some(model) = s.models.iter().find(|m| m.id == s.model) {
+            model
+                .button(p, false, compact)
+                .on_press(|s: &mut State| s.picker = true)
+        } else {
+            action(p, "Select model", |s| s.picker = true)
+        });
     }
     if !s.notice.is_empty() {
         main = main.child(text(s.notice).font(type_::BODY).color(p.muted).wrap());
     }
     if s.picker && s.pending.is_none() {
-        main = main.child(models(s, p));
+        main = main.child(models(s, p, compact));
     } else {
         let timeline = if s.talk.is_some() {
             session_view::timeline_area(s, p, &s.session, s.talk.as_ref(), Vec::new(), None)
