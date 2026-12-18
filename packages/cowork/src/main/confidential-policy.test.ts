@@ -136,6 +136,21 @@ describe("confidential model boundary", () => {
     expect(refreshed.get(other.id)?.providers).toEqual(["maple"])
   })
 
+  test("a chat-only selection cannot acquire tools on catalog refresh", () => {
+    const chat = {
+      ...named,
+      trustedrouter: { ...named.trustedrouter, endpoints: [{ ...endpoint, supported_parameters: [] }] },
+    }
+    const shown = confidentialModels({ data: [chat] })
+    const refreshed = confidentialModels({ data: [named] }, shown)
+    const request = { model: named.id, tools: [{}] }
+
+    expect(refreshed.get(named.id)).toMatchObject({ tools: false, providers: ["tinfoil"] })
+    expect(confidentialRequest({ model: named.id }, refreshed).provider.only).toEqual(["tinfoil"])
+    expect(() => confidentialRequest(request, refreshed)).toThrow("Tools are unavailable")
+    expect(confidentialModels({ data: [named] }).get(named.id)?.tools).toBe(true)
+  })
+
   test("no automatic downgrade when Trusted disappears; named models remain selectable", () => {
     const routes = confidentialModels({ data: [confidential, named] })
     expect(() => confidentialRequest({ model: CONFIDENTIAL_MODEL }, routes)).toThrow()

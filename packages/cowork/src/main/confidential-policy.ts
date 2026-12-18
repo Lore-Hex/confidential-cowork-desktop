@@ -62,7 +62,7 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
       {
         provider,
         trusted: endpoint.privacy_tier === 4,
-        tools: capabilities.tools === true && supportsTools(endpoint),
+        tools: shown?.tools !== false && capabilities.tools === true && supportsTools(endpoint),
         vision: capabilities.vision === true,
       },
     ]
@@ -82,7 +82,7 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
 }
 
 // The picker is fixed for the lifetime of the engine. Refreshes can revoke a
-// route but must not silently expand the displayed providers or lower its tier.
+// route but must not silently enable tools, expand the displayed providers or lower its tier.
 export function confidentialModels(payload: unknown, presented?: ConfidentialRoutes): ConfidentialRoutes {
   const data = record(payload).data
 
