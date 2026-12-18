@@ -1,6 +1,15 @@
 # Trusted Cowork for Rune
 
-## 0.6.0-alpha.3 candidate
+## 0.6.0-alpha.4 candidate
+
+OpenCode source: anomalyco/opencode (repository 975734319), dev
+`418adcfc74115b06afe669bf1bc24d14c3d9cf1c`. This integrates 388 commits since
+alpha.3, moving to OpenCode 2.6.4 and Rune
+`92819f25cdc4095386f09e4dc01f67701f904b90`. The NYTE TrustedRouter picker
+retains its per-route privacy, provider and tool labels. The bundled host
+continues to enforce the selected route against the live catalog.
+
+## 0.6.0-alpha.3 release
 
 OpenCode source: anomalyco/opencode (repository 975734319), dev
 `e5d6b2769452a1043975da2828190c829e465f56`. This integrates 505 commits since
