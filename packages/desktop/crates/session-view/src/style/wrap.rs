@@ -551,6 +551,12 @@ fn code_card_overflows(
     let max_w = content_w().max(0.0);
     let side_pad = sides();
     let pred = move |r: [f32; 4]| (r[2] - side_pad).clamp(0.0, max_w) < needed;
+    if let Some(held_w) = crate::timeline::held_width() {
+        if !crate::timeline::keep_layout_rect("timeline-area") {
+            let _ = crate::timeline::keep_layout_rect(frame);
+        }
+        return pred([0.0, 0.0, held_w, 0.0]);
+    }
     rune::memo::layout_with("timeline-area", pred)
         .or_else(|| rune::memo::layout_with(frame, pred))
         .unwrap_or(false)
@@ -735,44 +741,28 @@ fn resolve_open_code<S: TimelineHost>(
     .flatten()
 }
 
-/// The 24 pt ghost button that copies a code block, matching `copied::icon_button_with` while
-/// deferring `"code-copy-<hash>"` hashing/formatting until a code tick is active or pressed.
+/// The 24 pt ghost button that copies a code block, reusing `copied::icon_button_lazy` so
+/// `"code-copy-<hash>"` hashing/formatting stays deferred until a code tick is active or pressed.
 fn copy_button<S: TimelineHost>(p: &Pal, done: bool, abs_index: usize, payload: CopyPayload) -> El {
-    let label = if done {
-        opencode_i18n::t!("ui.message.copied")
-    } else {
-        opencode_i18n::t!("ui.message.copy")
-    };
     let glyph = icon(if done { &ic::CHECK } else { &ic::OUTLINE_COPY }, 16.0).color(p.icon_muted);
-    row()
-        .key("copy")
-        .role("button")
-        .label(label)
-        .help(label)
-        .help_open(done)
-        .size(24.0, 24.0)
-        .center()
-        .radius(6.0)
-        .focus_default(p)
-        .hover(p.hover)
-        .press(p.pressed)
-        .hover_motion(INSTANT, INSTANT)
-        .on_press(move |s: &mut S, tx: &mut Tx| {
-            let body = match &payload {
-                CopyPayload::Lazy {
-                    src,
-                    local_index,
-                    expected_len,
-                } => resolve_open_code(s, src, *local_index, *expected_len),
-                CopyPayload::Owned(text) => Some(text.clone()),
-            };
-            if let Some(body) = body {
-                let mut buf = [0u8; CODE_COPY_KEY_LEN];
-                let key = format_code_copy_key(&mut buf, code_copy_hash(abs_index, &body));
-                tx.copy(body);
-                crate::copied::mark_copied(s, key, tx);
-            }
-        })
-        .child(glyph)
-        .help_above()
+    crate::copied::icon_button_lazy::<S>(
+        p,
+        "copy",
+        done,
+        opencode_i18n::t!("ui.message.copy"),
+        true,
+        glyph,
+        move |s| match &payload {
+            CopyPayload::Lazy {
+                src,
+                local_index,
+                expected_len,
+            } => resolve_open_code(s, src, *local_index, *expected_len),
+            CopyPayload::Owned(text) => Some(text.clone()),
+        },
+        move |body| {
+            let mut buf = [0u8; CODE_COPY_KEY_LEN];
+            format_code_copy_key(&mut buf, code_copy_hash(abs_index, body)).to_owned()
+        },
+    )
 }

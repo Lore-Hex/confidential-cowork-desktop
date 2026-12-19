@@ -409,11 +409,13 @@
   "rune.navigation.hide.verb.reply": "Hide until reply",
   "rune.navigation.manualGroupBy.none": "Don't group",
   "rune.navigation.mode.sidebar": "Sidebar",
+  "rune.navigation.row.count": "Session count",
   "rune.navigation.row.project": "Project",
   "rune.navigation.rowAction.hide": "Hide",
   "rune.navigation.row.server": "Server",
   "rune.navigation.section.collapse": "Collapse",
   "rune.navigation.section.expand": "Expand",
+  "rune.navigation.section.hidden": "Hidden",
   "rune.navigation.section.hideAll": "Hide all",
   "rune.navigation.section.idle": "Idle",
   "rune.navigation.section.needsYou": "Needs you",
@@ -861,5 +863,9 @@
   "rune.settings.shortcuts.replace": "Replace",
   "rune.settings.shortcuts.replaceFor": "Replace shortcut for {{title}}",
   "rune.settings.shortcuts.resetFor": "Reset {{title}} shortcut",
-  "rune.settings.shortcuts.unbindFor": "Unbind {{title}} shortcut"
+  "rune.settings.shortcuts.unbindFor": "Unbind {{title}} shortcut",
+  "rune.command.prompt.newline": "Insert newline",
+  "rune.command.prompt.submit": "Send prompt",
+  "rune.settings.followUp.unbound": "Choose whether to queue follow-ups or steer the current turn.",
+  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts."
 }
