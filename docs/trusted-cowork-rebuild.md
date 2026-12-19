@@ -1,6 +1,15 @@
 # Trusted Cowork for Rune
 
-## 0.6.0-alpha.4 candidate
+## 0.6.0-alpha.5 candidate
+
+OpenCode source: anomalyco/opencode (repository 975734319), dev
+`2c035fd4c5aa61c4fbfd3e10ce4368970db9ad91`. This integrates 328 commits since
+alpha.4 on OpenCode 2.6.4 and pins Rune to
+`5748afe11c8fc34cd4cd58b3117aa40db7607272`. Upstream moved structured
+output tool choice out of session requests. Cowork still omits tools on
+chat-only sessions and rejects tool fields at the confidential bridge.
+
+## 0.6.0-alpha.4 release
 
 OpenCode source: anomalyco/opencode (repository 975734319), dev
 `418adcfc74115b06afe669bf1bc24d14c3d9cf1c`. This integrates 388 commits since
