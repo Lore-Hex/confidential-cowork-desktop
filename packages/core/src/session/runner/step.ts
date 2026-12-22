@@ -5,6 +5,7 @@ import type { Agent } from "@opencode/schema/agent"
 import { Cause, Clock, Context, Data, Deferred, Effect, Exit, Fiber, Option, Stream } from "effect"
 import { SessionError } from "@opencode/schema/session-error"
 import { Bus } from "../../bus.js"
+import { ConfidentialConfig } from "../../config/confidential.js"
 import { Snapshot } from "../../snapshot.js"
 import { Tool } from "../../tool.js"
 import { ToolOutput } from "../../tool-output.js"
@@ -382,6 +383,22 @@ export const make = Effect.gen(function* () {
           if (missing && !llmError && !recorded.finish) yield* publisher.failAssistant(RESULT_MISSING)
           yield* publisher.failIncompleteTools()
         }
+
+        // A normal stop can carry only reasoning. Preserve usage and fail without replaying a paid turn.
+        if (
+          ConfidentialConfig.enabled &&
+          Exit.isSuccess(stream) &&
+          recorded.finish?.finish === "stop" &&
+          !recorded.hasTextOrTool &&
+          !recorded.failure &&
+          !interrupted
+        )
+          yield* publisher.failAssistant({
+            type: "model.empty-response",
+            message: input.model.capabilities.tools
+              ? "The model returned no answer or tool call. Retry or choose another model."
+              : "The model returned no answer. This route is chat only. Choose a model marked Tools for workspace tasks.",
+          })
 
         const record = publisher.record()
         if (record.finish || record.failure) {

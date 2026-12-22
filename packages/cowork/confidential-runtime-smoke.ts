@@ -15,14 +15,20 @@ const calls: string[] = []
 const toolCalls: string[] = []
 
 const chat = "fixture/chat-only"
+const maple = "benthecarman/deepseek-v4.1-flash-1214-uncensored"
 
 const named = "z-ai/glm-5.3"
+
+let scenario: "normal" | "empty" | "inspect" = "normal"
+const files = ["first.txt", "second.txt"]
+const results = ["SAMPLE_ONE", "SAMPLE_TWO"]
 
 const choices: ConfidentialRoutes = new Map([
   ["nyte/trusted", { tools: true, vision: false, privacyTier: 4, providers: ["tinfoil", "privatemode"] }],
   ["nyte/confidential", { tools: true, vision: false, privacyTier: 3, providers: ["tinfoil", "chutes"] }],
   [named, { tools: true, vision: true, privacyTier: 4, providers: ["tinfoil"] }],
   [chat, { tools: false, vision: false, privacyTier: 3, providers: ["maple"] }],
+  [maple, { tools: true, vision: false, privacyTier: 3, providers: ["maple"] }],
 ])
 
 const provider = Bun.serve({
@@ -35,6 +41,13 @@ const provider = Bun.serve({
     const body = Schema.decodeUnknownSync(
       Schema.Struct({
         model: Schema.String,
+        messages: Schema.Array(
+          Schema.Struct({
+            role: Schema.String,
+            content: Schema.optional(Schema.Json),
+            tool_call_id: Schema.optional(Schema.String),
+          }),
+        ),
         stream: Schema.optional(Schema.Boolean),
         tools: Schema.optional(Schema.Json),
         tool_choice: Schema.optional(Schema.Json),
@@ -64,12 +77,43 @@ const provider = Bun.serve({
 
     if (!body.stream) return Response.json(result)
 
-    return new Response(
-      `data: ${JSON.stringify({ ...result, object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "PONG" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
-      {
-        headers: { "content-type": "text/event-stream" },
-      },
-    )
+    const chunk = (delta: object, finish_reason: string | null) =>
+      `data: ${JSON.stringify({ ...result, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`
+    const reply = () => {
+      if (scenario === "empty") {
+        const system = body.messages.find((message) => message.role === "system")
+        if (body.model === chat) {
+          assert.match(String(system?.content), /chat-only mode/)
+          assert.doesNotMatch(String(system?.content), /coding agent harness/)
+        }
+        return chunk({ reasoning_content: "fixture" }, null) + chunk({ content: "  " }, "stop")
+      }
+      if (scenario === "inspect") {
+        assert.equal(body.model, maple)
+        assert.equal(body.parallel_tool_calls, undefined)
+        assert.ok(Array.isArray(body.tools) && body.tools.length)
+        const replies = body.messages.filter((message) => message.role === "tool")
+        for (const [i, reply] of replies.entries()) {
+          assert.equal(reply.tool_call_id, "sample_" + i)
+          assert.ok(JSON.stringify(reply.content).includes(results[i]))
+        }
+        const index = replies.length
+        if (index < files.length) {
+          const args = { command: "cat " + files[index], description: "Read fixture " + index }
+          const call = {
+            index: 0,
+            type: "function",
+            id: "sample_" + index,
+            function: { name: "shell", arguments: JSON.stringify(args) },
+          }
+          return chunk({ tool_calls: [call] }, null) + chunk({}, "tool_calls")
+        }
+      }
+      return chunk({ role: "assistant", content: "PONG" }, "stop")
+    }
+    return new Response(reply() + "data: [DONE]\n\n", {
+      headers: { "content-type": "text/event-stream" },
+    })
   },
 })
 
@@ -141,7 +185,7 @@ try {
   const generated = await read("/api/experimental/generate", { prompt: "Reply PONG" })
   assert.equal(generated.data.text, "PONG")
 
-  for (const id of ["nyte/confidential", named, chat]) {
+  for (const id of ["nyte/confidential", named, chat, maple]) {
     const result = await read("/api/experimental/generate", {
       prompt: "Reply PONG",
       model: { providerID: "trustedrouter", id },
@@ -168,9 +212,24 @@ try {
     const transcript = await read(path + "/message")
     assert.ok(JSON.stringify(transcript.data).includes("PONG"), "missing session reply")
     assert.deepEqual(calls.slice(before), [id])
+
+    scenario = "empty"
+    await read(path + "/prompt", { text: "No visible reply" })
+    await read(`/api/experimental/session/${created.data.id}/wait`, {})
+    const messages = (await read(path + "/message")).data
+    const failed = messages.find(
+      (message: { type: string; error?: { type: string } }) =>
+        message.type === "assistant" && message.error?.type === "model.empty-response",
+    )
+    assert.equal(failed?.finish, "error")
+    assert.equal(failed.rawFinish, "stop")
+    assert.equal(failed.tokens.output, 1)
+    assert.equal(failed.error.message.includes("chat only"), id === chat)
+    assert.deepEqual(calls.slice(before), [id, id], "must not retry an empty answer")
+    scenario = "normal"
   }
 
-  assert.deepEqual(toolCalls, [named])
+  assert.deepEqual(toolCalls, [named, named])
 
   const session = await read("/api/session", { location: { directory: root } })
 
@@ -187,13 +246,19 @@ try {
   assert.equal(pending[0].id, permission.data.id)
   await read(`/api/session/${session.data.id}/permission/${pending[0].id}/reply`, { decision: "reject" })
   assert.deepEqual((await read(`/api/session/${session.data.id}/permission`)).data, [])
+  // A pre-titled session keeps background title requests out of the step count.
+  const sample = await read("/api/session", {
+    title: "Inspect sample files",
+    location: { directory: root },
+    model: { providerID: "trustedrouter", id: maple },
+  })
   const events: object[] = []
   const controller = new Controller(runtime, choices, root, (event) => events.push(event))
   await controller.start()
-  const until = async (event: string) => {
+  const until = async (event: string, pending = false) => {
     for (let attempt = 0; attempt < 150; attempt++) {
       const seen = events.findLast((item) => "event" in item && item.event === event)
-      if (seen) return JSON.parse(JSON.stringify(seen))
+      if (seen && (!pending || ("pending" in seen && seen.pending))) return JSON.parse(JSON.stringify(seen))
       await Bun.sleep(100)
     }
     throw new Error("Missing " + event)
@@ -205,6 +270,7 @@ try {
     { id: "nyte/confidential", tools: true, privacyTier: 3, providers: ["tinfoil", "chutes"] },
     { id: named, tools: true, privacyTier: 4, providers: ["tinfoil"] },
     { id: chat, tools: false, privacyTier: 3, providers: ["maple"] },
+    { id: maple, tools: true, privacyTier: 3, providers: ["maple"] },
   ])
   await assert.rejects(controller.handle({ action: "send", model: "openai/gpt-5", text: "PING" }))
   await controller.handle({ action: "send", model: named, text: "PING" })
@@ -231,6 +297,24 @@ try {
     await assert.rejects(controller.handle(reply))
     assert.deepEqual((await read(`/api/session/${opened}/permission`)).data, [])
   }
+  for (const [index, file] of files.entries()) await writeFile(join(root, file), results[index])
+  scenario = "inspect"
+  const before = calls.length
+  events.length = 0
+  await controller.handle({ action: "open", id: sample.data.id })
+  await controller.handle({ action: "send", model: maple, text: "Inspect both sample files" })
+  for (const [index, file] of files.entries()) {
+    const { pending, session } = await until("transcript", true)
+    assert.equal(pending.action, "shell")
+    assert.ok(JSON.stringify(pending.resources).includes("cat " + file))
+    assert.equal(calls.length, before + index + 1)
+    events.length = 0
+    await controller.handle({ action: "reply", session, id: pending.id, allow: true })
+  }
+  await until("done")
+  assert.ok(JSON.stringify(await until("transcript")).includes("PONG"))
+  assert.deepEqual(calls.slice(before), [maple, maple, maple])
+  console.log("PASS: empty answers fail without retry; two separately approved tool calls continue to a final answer")
   console.log("PASS: Rune controller, conversation restore, one-time permission, rejection and stale approvals")
   console.log(
     "PASS: compiled runtime restricts models, ignores project overrides, completes inference and requires tool approval",

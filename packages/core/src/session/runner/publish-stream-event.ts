@@ -71,8 +71,9 @@ const INPUT_FAILURES = {
 
 /** Immutable fold of the durable facts a step's writer has recorded so far. */
 export interface StepRecord {
-  /** The model produced visible output this attempt, which bars transparent retries and overflow recovery. */
+  /** Includes reasoning, which also bars transparent retries and overflow recovery. */
   readonly outputStarted: boolean
+  readonly hasTextOrTool: boolean
   readonly providerFailed: boolean
   /** The step's recorded assistant failure, if any. */
   readonly failure?: SessionError.Error
@@ -131,6 +132,7 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
   let stepStarted = false
   let providerFailed = false
   let outputStarted = false
+  let hasText = false
   let stepFailure: SessionError.Error | undefined
   let stepSettlement: StepRecord["finish"]
 
@@ -266,6 +268,7 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
       name,
       (_id, value, ordinal, native) =>
         Effect.gen(function* () {
+          if (name === "text" && /\S/.test(value)) hasText = true
           yield* bus.publish(events.Ended, {
             sessionID: input.sessionID,
             assistantMessageID: yield* currentAssistantMessageID(),
@@ -644,6 +647,7 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
     /** Immutable snapshot of everything recorded for this step so far. */
     record: (): StepRecord => ({
       outputStarted,
+      hasTextOrTool: hasText || tools.size > 0,
       providerFailed,
       failure: stepFailure,
       finish: stepSettlement,

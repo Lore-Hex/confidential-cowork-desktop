@@ -133,6 +133,13 @@ export const replay = (input: History) => {
   }
 }
 
+const chatOnly = (model: SessionRunnerModel.Resolved) => ConfidentialConfig.enabled && !model.capabilities.tools
+
+const chatPrompt =
+  "You are Trusted Cowork in chat-only mode. Answer directly in visible text using the conversation. " +
+  "You cannot inspect files, browse, run commands or call tools. Never claim to have done so. " +
+  "If a task requires workspace access, explain the limitation and suggest choosing a model marked Tools."
+
 export const baseTranscript = (
   input: History & {
     readonly agent: Agent.Info
@@ -144,9 +151,9 @@ export const baseTranscript = (
     ...replay(input),
     system: [
       SystemPart.make(
-        input.agent.system
-          ? input.agent.system
-          : SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name)),
+        chatOnly(input.model)
+          ? chatPrompt
+          : input.agent.system || SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name)),
       ),
       {
         ...SystemPart.make(Instructions.join(input.initial)),
@@ -484,8 +491,7 @@ export const layer = Layer.effect(
       const session = input.session
       const model = input.model
       const scope = { sessionID: session.id, agent: input.agent, model: model.ref, kind }
-      const chatOnly = ConfidentialConfig.enabled && !model.capabilities.tools
-      const tools = (chatOnly ? undefined : input.tools) ?? {
+      const tools = (chatOnly(model) ? undefined : input.tools) ?? {
         definitions: [],
         execute: () => new Tool.Error({ message: "Tools are not available for this request" }),
       }
