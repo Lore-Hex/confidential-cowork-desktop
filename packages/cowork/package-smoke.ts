@@ -20,6 +20,9 @@ const plist = JSON.parse(
 )
 assert.equal(plist.CFBundleIdentifier, "com.trustedrouter.cowork.opencodedesktop" + (debug ? ".rune-dev" : ""))
 assert.equal(plist.CFBundleExecutable, "Trusted Cowork")
+assert.equal(plist.CFBundleDisplayName, "TrustedCowork")
+assert.equal(plist.CFBundleName, "TrustedCowork")
+assert.equal(plist.CFBundleIconFile, "Cowork")
 
 // Exercise the compiled, bundled SDK host on isolated pipes. No browser, credentials or grants.
 const root = await mkdtemp(join(tmpdir(), "cowork-bundle-"))

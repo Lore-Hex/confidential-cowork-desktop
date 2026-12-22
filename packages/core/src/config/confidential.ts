@@ -14,7 +14,15 @@ const metadata: Record<string, { name: string; context: number; output: number }
 const Input = Schema.Struct({
   baseURL: Schema.String,
   token: Schema.String,
-  models: Schema.Array(Schema.Struct({ id: Schema.String, tools: Schema.Boolean, vision: Schema.Boolean })),
+  models: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      tools: Schema.Boolean,
+      vision: Schema.Boolean,
+      privacyTier: Schema.optional(Schema.Literals([3, 4])),
+      providers: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
 })
 
 // Capture once, before tools can mutate their inherited environment. This is a
@@ -66,11 +74,18 @@ export function document(value: string) {
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: url.href, apiKey: input.token, provider: "trustedrouter" },
         models: Object.fromEntries(
-          input.models.map(({ id, tools, vision }) => [
+          input.models.map(({ id, tools, vision, privacyTier, providers }) => [
             id,
             {
               modelID: id,
-              name: automatic[id] ?? metadata[id]?.name ?? id,
+              name: privacyTier && providers?.length
+                ? [
+                    Object.hasOwn(automatic, id) ? id : (metadata[id]?.name ?? id),
+                    privacyTier === 4 ? "Trusted" : "Verified/Confidential",
+                    providers.join(", "),
+                    ...(!tools ? ["Chat only"] : []),
+                  ].join(" · ")
+                : (automatic[id] ?? metadata[id]?.name ?? id),
               capabilities: { tools, input: vision ? ["text", "image"] : ["text"] },
               limit: { context: metadata[id]?.context ?? 32000, output: Math.min(metadata[id]?.output ?? 8192, 8192) },
             },

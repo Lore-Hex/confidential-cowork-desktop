@@ -8,6 +8,17 @@ const capability = {
 }
 
 describe("confidential V2 configuration", () => {
+  test("stock picker badges and hosts reflect the supplied live route", () => {
+    const models = [
+      { ...capability.models[0], privacyTier: 4, providers: ["tinfoil", "privatemode"] },
+      { id: "fixture/chat", tools: false, vision: false, privacyTier: 3, providers: ["maple"] },
+    ]
+    const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models }))
+    const routes = info.providers!.trustedrouter.models!
+    expect(routes["nyte/trusted"].name).toBe("nyte/trusted · Trusted · tinfoil, privatemode")
+    expect(routes["fixture/chat"].name).toBe("fixture/chat · Verified/Confidential · maple · Chat only")
+  })
+
   test("catalog metadata does not add models outside the live allowlist", () => {
     const { info } = ConfidentialConfig.document(JSON.stringify(capability))
     expect(info.providers!.trustedrouter.models).not.toHaveProperty("openuncensored/inkling-2-mini-uncensored")
