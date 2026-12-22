@@ -3,13 +3,13 @@ import { join } from "node:path"
 export function confidentialRuntimeConfig(
   baseURL: string,
   token: string,
-  models: ReadonlyMap<string, { tools: boolean; vision: boolean; privacyTier?: 3 | 4; providers?: string[] }>,
+  models: ReadonlyMap<string, { tools: boolean; vision: boolean; privacyTier?: 3 | 4; providers?: string[]; effort?: true }>,
 ) {
   return JSON.stringify({
     baseURL,
     token,
-    models: Array.from(models, ([id, { tools, vision, privacyTier, providers }]) => ({
-      id, tools, vision, privacyTier, providers,
+    models: Array.from(models, ([id, { tools, vision, privacyTier, providers, effort }]) => ({
+      id, tools, vision, privacyTier, providers, effort,
     })),
   })
 }

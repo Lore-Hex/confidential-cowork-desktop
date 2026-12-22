@@ -52,11 +52,13 @@ const provider = Bun.serve({
         tools: Schema.optional(Schema.Json),
         tool_choice: Schema.optional(Schema.Json),
         parallel_tool_calls: Schema.optional(Schema.Json),
+        reasoning_effort: Schema.optional(Schema.Json),
       }),
     )(await request.json())
 
     assert.ok(choices.has(body.model))
 
+    if (body.model === maple) assert.equal(body.reasoning_effort, undefined)
     if (body.model === chat) {
       assert.equal(body.tools, undefined)
       assert.equal(body.tool_choice, undefined)

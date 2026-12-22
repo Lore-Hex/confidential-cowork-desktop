@@ -12,6 +12,7 @@ type Route = {
   privacyTier: 3 | 4
   tools: boolean
   vision: boolean
+  effort?: true
   providers: string[]
 }
 
@@ -63,6 +64,10 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
         provider,
         trusted: endpoint.privacy_tier === 4,
         tools: shown?.tools !== false && capabilities.tools === true && supportsTools(endpoint),
+        effort:
+          (!shown || shown.effort === true) &&
+          Array.isArray(endpoint.supported_parameters) &&
+          endpoint.supported_parameters.includes("reasoning_effort"),
         vision: capabilities.vision === true,
       },
     ]
@@ -77,6 +82,7 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
     privacyTier: eligible.every((endpoint) => endpoint.trusted) ? 4 : 3,
     tools,
     vision: eligible.every((endpoint) => endpoint.vision),
+    ...(eligible.every((endpoint) => endpoint.effort) ? { effort: true as const } : {}),
     providers: preferred(eligible.map((endpoint) => endpoint.provider)),
   }
 }
@@ -187,6 +193,8 @@ export function confidentialRequest(
   if (body.models !== undefined || body.route !== undefined || body.base_url !== undefined)
     throw new Error("Routing overrides are unavailable")
   const { store, ...stateless } = body
+  // Old sessions can carry a saved effort variant even after a catalog downgrade.
+  if (!route.effort) delete stateless.reasoning_effort
   const noFallback = body.allow_fallbacks === false || record(body.provider).allow_fallbacks === false
 
   if (responses) stateless.store = false

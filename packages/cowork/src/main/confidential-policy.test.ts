@@ -63,6 +63,30 @@ const confidential = {
 const trustedOnly = confidentialModels({ data: [trusted] })
 
 describe("confidential model boundary", () => {
+  test("reasoning effort must be supported by every eligible endpoint and cannot appear on refresh", () => {
+    const model = "benthecarman/deepseek-v4.1-flash-1214-uncensored"
+    const maple = { ...endpoint, provider: "maple", supported_parameters: ["tools", "tool_choice", "max_tokens"] }
+    const supports = { ...endpoint, supported_parameters: ["tools", "reasoning_effort"] }
+    const catalog = (...endpoints: (typeof endpoint)[]) => ({
+      data: [{ id: model, trustedrouter: { ...named.trustedrouter, endpoints } }],
+    })
+    const body = { model, reasoning_effort: "medium", max_completion_tokens: 1200, tools: [{ type: "function" }] }
+    const initial = confidentialModels(catalog(maple, supports))
+    for (const routes of [
+      confidentialModels(catalog(maple)),
+      initial,
+      confidentialModels(catalog(supports), initial),
+      confidentialModels(catalog({ ...maple, supported_parameters: ["tools"] }), confidentialModels(catalog(maple))),
+    ]) {
+      const request = confidentialRequest(body, routes)
+      expect(request).not.toHaveProperty("reasoning_effort")
+      expect(request.max_completion_tokens).toBe(1200)
+      expect(request.tools).toEqual(body.tools)
+      expect(request.provider.min_privacy).toBe("confidential")
+    }
+    expect(confidentialRequest(body, confidentialModels(catalog(supports))).reasoning_effort).toBe("medium")
+  })
+
   test("pools and named models have distinct, verified provider constraints", () => {
     const maple = {
       id: "amazon/ergo",

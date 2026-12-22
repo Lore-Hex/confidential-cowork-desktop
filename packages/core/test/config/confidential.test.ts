@@ -17,6 +17,8 @@ describe("confidential V2 configuration", () => {
     const routes = info.providers!.trustedrouter.models!
     expect(routes["nyte/trusted"].name).toBe("nyte/trusted · Trusted · tinfoil, privatemode")
     expect(routes["fixture/chat"].name).toBe("fixture/chat · Verified/Confidential · maple · Chat only")
+    expect(routes["nyte/trusted"].variants).toEqual([])
+    expect(routes["nyte/trusted"].capabilities?.reasoning).toEqual({ supported: false })
   })
 
   test("catalog metadata does not add models outside the live allowlist", () => {

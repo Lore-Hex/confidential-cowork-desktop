@@ -19,6 +19,7 @@ const Input = Schema.Struct({
       id: Schema.String,
       tools: Schema.Boolean,
       vision: Schema.Boolean,
+      effort: Schema.optional(Schema.Boolean),
       privacyTier: Schema.optional(Schema.Literals([3, 4])),
       providers: Schema.optional(Schema.Array(Schema.String)),
     }),
@@ -74,7 +75,7 @@ export function document(value: string) {
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: url.href, apiKey: input.token, provider: "trustedrouter" },
         models: Object.fromEntries(
-          input.models.map(({ id, tools, vision, privacyTier, providers }) => [
+          input.models.map(({ id, tools, vision, privacyTier, providers, effort }) => [
             id,
             {
               modelID: id,
@@ -86,7 +87,13 @@ export function document(value: string) {
                     ...(!tools ? ["Chat only"] : []),
                   ].join(" · ")
                 : (automatic[id] ?? metadata[id]?.name ?? id),
-              capabilities: { tools, input: vision ? ["text", "image"] : ["text"] },
+              // Do not inherit an effort control just because a model's family supports it.
+              ...(effort ? {} : { variants: [] }),
+              capabilities: {
+                tools,
+                input: vision ? ["text", "image"] : ["text"],
+                ...(effort ? {} : { reasoning: { supported: false } }),
+              },
               limit: { context: metadata[id]?.context ?? 32000, output: Math.min(metadata[id]?.output ?? 8192, 8192) },
             },
           ]),
