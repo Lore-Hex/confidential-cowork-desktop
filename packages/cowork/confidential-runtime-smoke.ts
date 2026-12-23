@@ -27,7 +27,7 @@ const choices: ConfidentialRoutes = new Map([
   ["nyte/trusted", { tools: true, vision: false, privacyTier: 4, providers: ["tinfoil", "privatemode"] }],
   ["nyte/confidential", { tools: true, vision: false, privacyTier: 3, providers: ["tinfoil", "chutes"] }],
   [named, { tools: true, vision: true, privacyTier: 4, providers: ["tinfoil"] }],
-  [chat, { tools: false, vision: false, privacyTier: 3, providers: ["maple"] }],
+  [chat, { tools: false, vision: false, privacyTier: 3, providers: ["maple"], context: 131072 }],
   [maple, { tools: true, vision: false, privacyTier: 3, providers: ["maple"] }],
 ])
 
@@ -180,6 +180,8 @@ try {
 
   for (const model of models.data) {
     const choice = choices.get(model.id)
+    if (model.id === maple) assert.equal(model.limit.context, 1048576, "bundled Maple DS1214 window")
+    if (model.id === chat) assert.equal(model.limit.context, 131072, "live-only model window")
     assert.equal(model.capabilities.tools, choice?.tools)
     assert.equal(model.capabilities.input.includes("image"), choice?.vision)
   }
@@ -304,7 +306,9 @@ try {
   const before = calls.length
   events.length = 0
   await controller.handle({ action: "open", id: sample.data.id })
-  await controller.handle({ action: "send", model: maple, text: "Inspect both sample files" })
+  // Exercise multiple steps above the old 16k automatic compaction threshold.
+  const notes = "Red green blue yellow.\n".repeat(5000)
+  await controller.handle({ action: "send", model: maple, text: notes + "Inspect both sample files" })
   for (const [index, file] of files.entries()) {
     const { pending, session } = await until("transcript", true)
     assert.equal(pending.action, "shell")

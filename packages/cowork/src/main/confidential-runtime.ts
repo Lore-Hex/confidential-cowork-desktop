@@ -1,16 +1,11 @@
 import { join } from "node:path"
+import type { ConfidentialRoutes } from "./confidential-policy"
 
-export function confidentialRuntimeConfig(
-  baseURL: string,
-  token: string,
-  models: ReadonlyMap<string, { tools: boolean; vision: boolean; privacyTier?: 3 | 4; providers?: string[]; effort?: true }>,
-) {
+export function confidentialRuntimeConfig(baseURL: string, token: string, models: ConfidentialRoutes) {
   return JSON.stringify({
     baseURL,
     token,
-    models: Array.from(models, ([id, { tools, vision, privacyTier, providers, effort }]) => ({
-      id, tools, vision, privacyTier, providers, effort,
-    })),
+    models: Array.from(models, ([id, route]) => ({ ...route, id })),
   })
 }
 

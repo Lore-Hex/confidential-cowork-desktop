@@ -9,7 +9,14 @@ const automatic: Record<string, string> = {
   "nyte/trusted": "NYTE Trusted (automatic)",
   "nyte/confidential": "NYTE Confidential (automatic)",
 }
-const metadata: Record<string, { name: string; context: number; output: number }> = catalog
+const metadata: Record<string, { name: string; context?: number; output?: number }> = catalog
+const Tokens = Schema.Int.check(Schema.isGreaterThan(0))
+
+function limits(id: string, live: { context?: number; output?: number }) {
+  const key = Object.hasOwn(automatic, id) ? id.replace("nyte/", "trustedrouter/") : id
+  const context = live.context ?? metadata[key]?.context ?? 32000
+  return { context, output: Math.min(live.output ?? metadata[key]?.output ?? 8192, context, 8192) }
+}
 
 const Input = Schema.Struct({
   baseURL: Schema.String,
@@ -17,6 +24,8 @@ const Input = Schema.Struct({
   models: Schema.Array(
     Schema.Struct({
       id: Schema.String,
+      context: Schema.optional(Tokens),
+      output: Schema.optional(Tokens),
       tools: Schema.Boolean,
       vision: Schema.Boolean,
       effort: Schema.optional(Schema.Boolean),
@@ -75,7 +84,7 @@ export function document(value: string) {
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: url.href, apiKey: input.token, provider: "trustedrouter" },
         models: Object.fromEntries(
-          input.models.map(({ id, tools, vision, privacyTier, providers, effort }) => [
+          input.models.map(({ id, tools, vision, privacyTier, providers, effort, context, output }) => [
             id,
             {
               modelID: id,
@@ -94,7 +103,7 @@ export function document(value: string) {
                 input: vision ? ["text", "image"] : ["text"],
                 ...(effort ? {} : { reasoning: { supported: false } }),
               },
-              limit: { context: metadata[id]?.context ?? 32000, output: Math.min(metadata[id]?.output ?? 8192, 8192) },
+              limit: limits(id, { context, output }),
             },
           ]),
         ),
