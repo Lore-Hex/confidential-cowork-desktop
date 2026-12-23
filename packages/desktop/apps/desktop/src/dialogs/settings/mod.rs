@@ -311,6 +311,10 @@ impl SettingsHost for App {
         App::sync_catalogs(self, dir.map(str::to_owned));
     }
 
+    fn can_manage_providers(&self) -> bool {
+        crate::managed::ENGINE.get().is_none()
+    }
+
     fn provider_rows(&self, dir: Option<&str>) -> Vec<ProviderRow> {
         self.provider_infos(dir)
             .unwrap_or_default()

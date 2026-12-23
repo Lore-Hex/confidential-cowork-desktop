@@ -234,6 +234,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn integrations(&self, _dir: Option<&str>) -> Option<&[std::sync::Arc<Integration>]> {
         None
     }
+    fn can_manage_providers(&self) -> bool {
+        true
+    }
     fn provider_rows(&self, _dir: Option<&str>) -> Vec<ProviderRow> {
         Vec::new()
     }

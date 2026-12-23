@@ -125,11 +125,7 @@ pub const LINE: TextStyle = TextStyle::new(13.0, 440.0).lh(24.0);
 /// Shows `page` (Desktop's `surface.select`): resets ephemeral page UI state and kicks off loads
 /// for pages that read from the server.
 pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
-    let page = if page == Page::Roles && !host.settings().model_roles() {
-        Page::Models
-    } else {
-        page
-    };
+    let page = resolve(host, page);
     if host.settings_pages().page == Page::Appearance {
         appearance::commit_terminal_font_on_leave(host);
     }
@@ -680,14 +676,17 @@ pub(crate) fn pal_key(p: &Pal) -> (usize, u64, bool, bool, bool, u16) {
     (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp())
 }
 
-/// Resolves the effective page rendered by [`view`], falling back to Models when Roles is disabled.
-pub(crate) fn resolved_page(s: &dyn SettingsHost) -> Page {
-    let st = s.settings_pages();
-    if st.page == Page::Roles && !s.settings().model_roles() {
+/// Apply the same visibility rules to saved pages and direct navigation.
+fn resolve(s: &dyn SettingsHost, page: Page) -> Page {
+    if matches!(page, Page::Providers | Page::Roles) && !crate::shell::is_builtin_page_visible(s, &page) {
         Page::Models
     } else {
-        st.page.clone()
+        page
     }
+}
+
+pub(crate) fn resolved_page(s: &dyn SettingsHost) -> Page {
+    resolve(s, s.settings_pages().page.clone())
 }
 
 /// Whether `page` embeds plugin-contributed surfaces whose internal revisions live outside

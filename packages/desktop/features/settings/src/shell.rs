@@ -68,10 +68,8 @@ pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
 /// Like [`groups`], reusing a pre-fetched `plugin_pages` slice.
 pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta]) -> Vec<Vec<Page>> {
     let client = vec![Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts];
-    let mut server = vec![Page::Providers, Page::Models];
-    if is_builtin_page_visible(s, &Page::Roles) {
-        server.push(Page::Roles);
-    }
+    let mut server = vec![Page::Providers, Page::Models, Page::Roles];
+    server.retain(|page| is_builtin_page_visible(s, page));
     server.extend([Page::Extensions, Page::Projects, Page::Worktrees, Page::Servers]);
     let mut plugins = Vec::new();
     let mut last = Vec::new();
@@ -89,13 +87,12 @@ pub(crate) fn groups_with(s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta])
 }
 
 /// Whether a built-in Settings page is included in [`groups_with`].
-fn is_builtin_page_visible(s: &dyn SettingsHost, page: &Page) -> bool {
+pub(crate) fn is_builtin_page_visible(s: &dyn SettingsHost, page: &Page) -> bool {
     match page {
         Page::General
         | Page::Appearance
         | Page::Notifications
         | Page::Shortcuts
-        | Page::Providers
         | Page::Models
         | Page::Extensions
         | Page::Projects
@@ -103,6 +100,7 @@ fn is_builtin_page_visible(s: &dyn SettingsHost, page: &Page) -> bool {
         | Page::Servers
         | Page::Experimental
         | Page::About => true,
+        Page::Providers => s.can_manage_providers(),
         Page::Roles => s.settings().model_roles(),
         Page::Plugin(..) | Page::Project(..) => false,
     }
