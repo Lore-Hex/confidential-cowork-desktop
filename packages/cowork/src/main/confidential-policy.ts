@@ -9,13 +9,28 @@ function record(value: unknown): Record<string, Schema.Json> {
 }
 
 type Route = {
+  context?: number
+  output?: number
   privacyTier: 3 | 4
   tools: boolean
   vision: boolean
+  effort?: true
   providers: string[]
 }
 
 export type ConfidentialRoutes = ReadonlyMap<string, Route>
+
+function tokens(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
+function limits(model: Record<string, Schema.Json>) {
+  const top = record(model.top_provider)
+  return {
+    context: tokens(model.context_length) ?? tokens(top.context_length),
+    output: tokens(top.max_completion_tokens),
+  }
+}
 
 function verified(route: Record<string, Schema.Json>) {
   return (
@@ -63,6 +78,10 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
         provider,
         trusted: endpoint.privacy_tier === 4,
         tools: shown?.tools !== false && capabilities.tools === true && supportsTools(endpoint),
+        effort:
+          (!shown || shown.effort === true) &&
+          Array.isArray(endpoint.supported_parameters) &&
+          endpoint.supported_parameters.includes("reasoning_effort"),
         vision: capabilities.vision === true,
       },
     ]
@@ -77,6 +96,7 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
     privacyTier: eligible.every((endpoint) => endpoint.trusted) ? 4 : 3,
     tools,
     vision: eligible.every((endpoint) => endpoint.vision),
+    ...(eligible.every((endpoint) => endpoint.effort) ? { effort: true as const } : {}),
     providers: preferred(eligible.map((endpoint) => endpoint.provider)),
   }
 }
@@ -90,6 +110,7 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
 
   const models = new Map<string, Route>()
   let confidential: Schema.Json[] = []
+  let poolLimits: Pick<Route, "context" | "output"> = {}
 
   for (const value of data) {
     const model = record(value)
@@ -101,6 +122,7 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
       route.supports_chat !== true ||
       route.internal_only === true ||
       route.configuration_hidden === true ||
+      route.synthetic_monitor === true ||
       route.prepaid_available !== true
     )
       continue
@@ -111,7 +133,7 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
       if (presented && !presented.has(id)) continue
       const eligible = namedRoute(route, presented?.get(id))
 
-      if (eligible) models.set(id, eligible)
+      if (eligible) models.set(id, { ...eligible, ...limits(model) })
       continue
     }
 
@@ -126,6 +148,7 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
       route.privacy_tier === 4
     ) {
       models.set(CONFIDENTIAL_MODEL, {
+        ...limits(model),
         privacyTier: 4,
         tools: true,
         vision: false,
@@ -139,8 +162,10 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
       route.route_kind === "e2e_pool" &&
       route.default_min_privacy_tier === 3 &&
       Array.isArray(route.auto_candidates)
-    )
+    ) {
       confidential = route.auto_candidates
+      poolLimits = limits(model)
+    }
   }
 
   const pool = presented?.get("nyte/confidential")
@@ -152,7 +177,7 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
     }),
   ).filter((provider) => !presented || pool?.providers.includes(provider))
 
-  if (providers.length) models.set("nyte/confidential", { privacyTier: 3, tools: true, vision: false, providers })
+  if (providers.length) models.set("nyte/confidential", { ...poolLimits, privacyTier: 3, tools: true, vision: false, providers })
 
   if (!models.size) throw new Error("No verified chat models available")
 
@@ -187,6 +212,8 @@ export function confidentialRequest(
   if (body.models !== undefined || body.route !== undefined || body.base_url !== undefined)
     throw new Error("Routing overrides are unavailable")
   const { store, ...stateless } = body
+  // Old sessions can carry a saved effort variant even after a catalog downgrade.
+  if (!route.effort) delete stateless.reasoning_effort
   const noFallback = body.allow_fallbacks === false || record(body.provider).allow_fallbacks === false
 
   if (responses) stateless.store = false

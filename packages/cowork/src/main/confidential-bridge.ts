@@ -147,8 +147,14 @@ export async function startConfidentialBridge(options: {
         request.url === "/v1/responses",
       )
 
+      const apiKey = await options.readKey().catch(() => "")
+      if (!apiKey) {
+        fail(401, "Use TrustedCowork > Sign in with TrustedRouter to connect your account.")
+        return
+      }
+
       const client = new TrustedRouter({
-        apiKey: await options.readKey(),
+        apiKey,
         baseUrl: "https://api.confidential.trustedrouter.com/v1",
         fetchImpl: transport,
         maxRetries: 0,

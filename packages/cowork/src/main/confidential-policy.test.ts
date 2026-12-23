@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { CONFIDENTIAL_MODEL, confidentialModels, confidentialRequest } from "./confidential-policy"
+import { confidentialRuntimeConfig } from "./confidential-runtime"
 
 const trusted = {
   id: "trustedrouter/trusted",
@@ -63,6 +64,62 @@ const confidential = {
 const trustedOnly = confidentialModels({ data: [trusted] })
 
 describe("confidential model boundary", () => {
+  test("the engine gets served limits for new models and both automatic aliases", () => {
+    const fresh = {
+      ...named,
+      id: "fixture/new-model",
+      context_length: 1048576,
+      top_provider: { max_completion_tokens: 4096 },
+    }
+    const routes = confidentialModels({
+      data: [
+        fresh,
+        named,
+        { ...trusted, context_length: 128000 },
+        { ...confidential, context_length: 96000 },
+        { ...fresh, id: "fixture/hidden", trustedrouter: { ...fresh.trustedrouter, configuration_hidden: true } },
+      ],
+    })
+    const config = JSON.parse(confidentialRuntimeConfig("http://127.0.0.1:43210/v1", "x".repeat(64), routes))
+    expect(config.models).toMatchObject([
+      { id: fresh.id, context: 1048576, output: 4096 },
+      { id: named.id },
+      { id: "nyte/trusted", context: 128000 },
+      { id: "nyte/confidential", context: 96000 },
+    ])
+  })
+
+  test("invalid catalog limits never override fallback metadata", () => {
+    const model = { ...named, context_length: -1, top_provider: { context_length: 65536, max_completion_tokens: 0.5 } }
+    const route = confidentialModels({ data: [model] }).get(named.id)
+    expect(route?.context).toBe(65536)
+    expect(route?.output).toBeUndefined()
+  })
+
+  test("reasoning effort must be supported by every eligible endpoint and cannot appear on refresh", () => {
+    const model = "benthecarman/deepseek-v4.1-flash-1214-uncensored"
+    const maple = { ...endpoint, provider: "maple", supported_parameters: ["tools", "tool_choice", "max_tokens"] }
+    const supports = { ...endpoint, supported_parameters: ["tools", "reasoning_effort"] }
+    const catalog = (...endpoints: (typeof endpoint)[]) => ({
+      data: [{ id: model, trustedrouter: { ...named.trustedrouter, endpoints } }],
+    })
+    const body = { model, reasoning_effort: "medium", max_completion_tokens: 1200, tools: [{ type: "function" }] }
+    const initial = confidentialModels(catalog(maple, supports))
+    for (const routes of [
+      confidentialModels(catalog(maple)),
+      initial,
+      confidentialModels(catalog(supports), initial),
+      confidentialModels(catalog({ ...maple, supported_parameters: ["tools"] }), confidentialModels(catalog(maple))),
+    ]) {
+      const request = confidentialRequest(body, routes)
+      expect(request).not.toHaveProperty("reasoning_effort")
+      expect(request.max_completion_tokens).toBe(1200)
+      expect(request.tools).toEqual(body.tools)
+      expect(request.provider.min_privacy).toBe("confidential")
+    }
+    expect(confidentialRequest(body, confidentialModels(catalog(supports))).reasoning_effort).toBe("medium")
+  })
+
   test("pools and named models have distinct, verified provider constraints", () => {
     const maple = {
       id: "amazon/ergo",

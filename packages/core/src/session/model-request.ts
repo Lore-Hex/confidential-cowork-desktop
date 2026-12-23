@@ -133,6 +133,13 @@ export const replay = (input: History) => {
   }
 }
 
+const chatOnly = (model: SessionRunnerModel.Resolved) => ConfidentialConfig.enabled && !model.capabilities.tools
+
+const chatPrompt =
+  "You are Trusted Cowork in chat-only mode. Answer directly in visible text using the conversation. " +
+  "You cannot inspect files, browse, run commands or call tools. Never claim to have done so. " +
+  "If a task requires workspace access, explain the limitation and suggest choosing a model marked Tools."
+
 export const baseTranscript = (
   input: History & {
     readonly agent: Agent.Info
@@ -144,9 +151,9 @@ export const baseTranscript = (
     ...replay(input),
     system: [
       SystemPart.make(
-        input.agent.system
-          ? input.agent.system
-          : SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name)),
+        chatOnly(input.model)
+          ? chatPrompt
+          : input.agent.system || SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name)),
       ),
       {
         ...SystemPart.make(Instructions.join(input.initial)),
@@ -206,15 +213,16 @@ const unsupportedMedia = (
     if (detected !== undefined) mime = detected
   }
   const apis = modality === "audio" ? AUDIO_APIS : modality === "video" ? VIDEO_APIS : undefined
-  const unsupported =
-    !capabilities.input.some((item) => item.startsWith(modality)) ||
-    (apis !== undefined && api !== undefined && !apis.has(api))
-      ? modality
-      : provider === "xai" && modality === "image" && !XAI_IMAGE_MIMES.has(mime)
-        ? mime
-        : undefined
+  const unsupported = !capabilities.input.some((item) => item.startsWith(modality))
+    ? modality
+    : provider === "xai" && modality === "image" && !XAI_IMAGE_MIMES.has(mime)
+      ? mime
+      : undefined
   if (unsupported)
     return `ERROR: Cannot read ${label} (this model does not support ${unsupported} input). Inform the user.`
+  // The model accepts the modality, but the API it is served through cannot carry it.
+  if (apis !== undefined && api !== undefined && !apis.has(api))
+    return `ERROR: Cannot read ${label} (the ${api} API does not support ${modality} input). Inform the user.`
   // Providers reject a PDF that needs a password, and the stored one would fail every later turn.
   const bytes = modality === "pdf" ? media.data() : undefined
   if (bytes && Pdf.needsPassword(bytes))
@@ -484,8 +492,7 @@ export const layer = Layer.effect(
       const session = input.session
       const model = input.model
       const scope = { sessionID: session.id, agent: input.agent, model: model.ref, kind }
-      const chatOnly = ConfidentialConfig.enabled && !model.capabilities.tools
-      const tools = (chatOnly ? undefined : input.tools) ?? {
+      const tools = (chatOnly(model) ? undefined : input.tools) ?? {
         definitions: [],
         execute: () => new Tool.Error({ message: "Tools are not available for this request" }),
       }

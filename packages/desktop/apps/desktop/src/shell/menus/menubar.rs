@@ -172,8 +172,15 @@ fn app(
     before_settings
         .into_iter()
         .map(|e| build_plugin_native_item(e, all_plugins))
+        .chain(if let Some(engine) = crate::managed::ENGINE.get() {
+            vec![
+                MenuItem::with_action("Sign in with TrustedRouter", move |_: &mut App, _: &mut Tx| (engine.account)(true)).id("App/SignIn"),
+                MenuItem::with_action("Sign out of TrustedRouter", move |_: &mut App, _: &mut Tx| (engine.account)(false)).id("App/SignOut"),
+            ]
+        } else {
+            vec![act_item(None, "App/InstallCli", t!("desktop.menu.installCli"), Act::InstallCli)]
+        })
         .chain([
-            act_item(None, "App/InstallCli", t!("desktop.menu.installCli"), Act::InstallCli),
             keyed(act_item(None, "App/Settings", t!("desktop.menu.settings"), Act::Settings), Bind::Settings).keys_first(),
             act_item(None, "App/ReloadWebview", t!("desktop.menu.reloadWebview"), Act::Reload),
             MenuItem::new(t!("desktop.menu.restart"), |_: &mut App, tx: &mut Tx| {

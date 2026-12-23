@@ -1,13 +1,17 @@
 #![forbid(unsafe_code)]
 
 #[cfg(target_os = "macos")]
-mod broker;
+mod account;
 #[cfg(target_os = "macos")]
-mod window;
+mod broker;
 
 #[cfg(target_os = "macos")]
 fn main() {
-    window::launch();
+    if account::run().is_err() {
+        account::notice(
+            "TrustedCowork could not start its local engine. Check the connection to TrustedRouter and try again.",
+        );
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

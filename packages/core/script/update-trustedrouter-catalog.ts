@@ -5,7 +5,10 @@ const Entry = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   context_length: Schema.optional(Schema.NullOr(Schema.Number)),
-  top_provider: Schema.Struct({ max_completion_tokens: Schema.NullOr(Schema.Number) }),
+  top_provider: Schema.Struct({
+    context_length: Schema.optional(Schema.NullOr(Schema.Number)),
+    max_completion_tokens: Schema.NullOr(Schema.Number),
+  }),
   trustedrouter: Schema.Struct({
     supports_chat: Schema.Boolean,
     internal_only: Schema.optional(Schema.Boolean),
@@ -34,17 +37,17 @@ snapshot.trustedrouter = provider
 await Bun.write(snapshotPath, JSON.stringify(snapshot))
 
 const metadata = Object.fromEntries(rows
-  .filter((row) => row.trustedrouter.supports_chat && !row.trustedrouter.internal_only &&
+  .filter((row) => !row.trustedrouter.internal_only &&
     !row.trustedrouter.configuration_hidden && !row.trustedrouter.synthetic_monitor)
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => {
     const known = provider.models[row.id]
-    const context = row.context_length
+    const context = row.context_length ?? row.top_provider.context_length
     const output = row.top_provider.max_completion_tokens
     return [row.id, {
       name: known?.name ?? row.name,
-      context: context && context > 0 ? context : 32000,
-      output: output && output > 0 ? Math.min(output, context || 32000) : Math.min(8192, context || 32000),
+      context: context && Number.isSafeInteger(context) && context > 0 ? context : undefined,
+      output: output && Number.isSafeInteger(output) && output > 0 ? output : undefined,
     }]
   }))
 await Bun.write(path.join(import.meta.dir, "../src/config/trustedrouter-catalog.json"), JSON.stringify(metadata, null, 2) + "\n")

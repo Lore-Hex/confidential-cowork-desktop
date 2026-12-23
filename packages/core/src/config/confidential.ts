@@ -9,12 +9,30 @@ const automatic: Record<string, string> = {
   "nyte/trusted": "NYTE Trusted (automatic)",
   "nyte/confidential": "NYTE Confidential (automatic)",
 }
-const metadata: Record<string, { name: string; context: number; output: number }> = catalog
+const metadata: Record<string, { name: string; context?: number; output?: number }> = catalog
+const Tokens = Schema.Int.check(Schema.isGreaterThan(0))
+
+function limits(id: string, live: { context?: number; output?: number }) {
+  const key = Object.hasOwn(automatic, id) ? id.replace("nyte/", "trustedrouter/") : id
+  const context = live.context ?? metadata[key]?.context ?? 32000
+  return { context, output: Math.min(live.output ?? metadata[key]?.output ?? 8192, context, 8192) }
+}
 
 const Input = Schema.Struct({
   baseURL: Schema.String,
   token: Schema.String,
-  models: Schema.Array(Schema.Struct({ id: Schema.String, tools: Schema.Boolean, vision: Schema.Boolean })),
+  models: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      context: Schema.optional(Tokens),
+      output: Schema.optional(Tokens),
+      tools: Schema.Boolean,
+      vision: Schema.Boolean,
+      effort: Schema.optional(Schema.Boolean),
+      privacyTier: Schema.optional(Schema.Literals([3, 4])),
+      providers: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
 })
 
 // Capture once, before tools can mutate their inherited environment. This is a
@@ -66,13 +84,26 @@ export function document(value: string) {
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: url.href, apiKey: input.token, provider: "trustedrouter" },
         models: Object.fromEntries(
-          input.models.map(({ id, tools, vision }) => [
+          input.models.map(({ id, tools, vision, privacyTier, providers, effort, context, output }) => [
             id,
             {
               modelID: id,
-              name: automatic[id] ?? metadata[id]?.name ?? id,
-              capabilities: { tools, input: vision ? ["text", "image"] : ["text"] },
-              limit: { context: metadata[id]?.context ?? 32000, output: Math.min(metadata[id]?.output ?? 8192, 8192) },
+              name: privacyTier && providers?.length
+                ? [
+                    Object.hasOwn(automatic, id) ? id : (metadata[id]?.name ?? id),
+                    privacyTier === 4 ? "Trusted" : "Verified/Confidential",
+                    providers.join(", "),
+                    ...(!tools ? ["Chat only"] : []),
+                  ].join(" · ")
+                : (automatic[id] ?? metadata[id]?.name ?? id),
+              // Do not inherit an effort control just because a model's family supports it.
+              ...(effort ? {} : { variants: [] }),
+              capabilities: {
+                tools,
+                input: vision ? ["text", "image"] : ["text"],
+                ...(effort ? {} : { reasoning: { supported: false } }),
+              },
+              limit: limits(id, { context, output }),
             },
           ]),
         ),

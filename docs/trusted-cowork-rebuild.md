@@ -1,5 +1,38 @@
 # Trusted Cowork for Rune
 
+## TrustedCowork 0.7.0-alpha.1 candidate
+
+This candidate integrates OpenCode dev `efd798dfd7ff95e14eebb8e3b8a0a5875c3605c3`
+with its previous Rune pin `591bc516d500b169855c176a50eab40f38c11dec`. The sections below
+describe earlier releases. The separate Cowork window is gone. The native
+entry point now binds the stock OpenCode desktop to the bundled local
+engine. Credentials, PKCE and live route verification remain in the native
+broker and SDK host. The macOS application menu handles sign-in and sign-out.
+The bundle identifier and engine profile are unchanged; UI preferences
+must not be imported from an unrestricted OpenCode install.
+
+The picker uses only the verified live catalog. Stock preferences and project
+overrides control auto-accept; it is not enabled by default. Required prompts
+and explicit denials must still be respected. Exercise both settings in an
+isolated disposable project, confirm persistence after restarting, and inspect
+two independent tool results as well as the final response. Do not use a
+personal workspace for auto-approval QA.
+
+Before advancing Rune, check the native macOS accessibility tree. In
+`d2a013388c`, stable slot IDs can diverge from traversal order, but the
+sticky-node lookup still expects sorted element indices. Debug builds panic
+in `rune-runtime-a11y` and release builds can miss sticky elements. With an
+accessibility client querying the window, open the model picker, scroll from
+top to bottom and back several times, filter, clear and reopen it. Confirm
+the visible rows change, remain accessible and the same process survives.
+Repeat in the signed package. An offscreen-only run misses this failure.
+
+Keep the existing CI, signing and notarization pipeline. In addition to
+the compiled engine fixture, verify the actual signed package: fresh PKCE,
+Keychain, model list, live confidential streaming, tool approval and denial,
+restart, migration and sign-out. An offline provider fixture or public model
+catalog check alone does not qualify a release.
+
 ## 0.6.0-alpha.5 candidate
 
 OpenCode source: anomalyco/opencode (repository 975734319), dev

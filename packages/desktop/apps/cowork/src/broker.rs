@@ -1,13 +1,12 @@
 //! The Rune window exchanges actions and display events, never API credentials.
 //! The native process owns Keychain. A private stdio lease owns the SDK host and its CLI.
-use rune::Waker;
 use security_framework::passwords::{
     delete_generic_password, get_generic_password, set_generic_password,
 };
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use zeroize::Zeroizing;
 
 #[cfg(not(debug_assertions))]
@@ -21,6 +20,7 @@ pub struct Broker {
     child: Child,
     input: Option<ChildStdin>,
     pub incoming: Receiver<Value>,
+    pub actions: SyncSender<Value>,
 }
 
 impl Drop for Broker {
@@ -37,15 +37,7 @@ fn write(input: &mut ChildStdin, command: &Value) -> io::Result<()> {
 }
 
 impl Broker {
-    pub fn save(&self, key: &str) -> bool {
-        let key = key.trim();
-        !key.is_empty()
-            && key.len() <= 4096
-            && !key.chars().any(char::is_control)
-            && set_generic_password(APP, ACCOUNT, key.as_bytes()).is_ok()
-    }
-
-    pub fn spawn(wake: Waker) -> io::Result<Self> {
+    pub fn spawn() -> io::Result<Self> {
         let exe = std::env::current_exe()?;
         let bin = exe.parent().ok_or(io::ErrorKind::NotFound)?;
         let home = std::env::home_dir().ok_or(io::ErrorKind::NotFound)?;
@@ -82,12 +74,9 @@ impl Broker {
         let input = child.stdin.take();
         let stdout = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
         let (tx, incoming) = mpsc::sync_channel(8);
+        let actions = tx.clone();
         std::thread::spawn(move || {
-            let send = |event| {
-                let ok = tx.send(event).is_ok();
-                wake();
-                ok
-            };
+            let send = |event| tx.send(event).is_ok();
             let mut reader = BufReader::new(stdout);
             loop {
                 let mut line = Zeroizing::new(String::new());
@@ -104,6 +93,8 @@ impl Broker {
                         };
                         let key = Zeroizing::new(key);
                         let ok = !key.is_empty()
+                            && key.len() <= 4096
+                            && !key.chars().any(char::is_control)
                             && set_generic_password(APP, ACCOUNT, key.as_bytes()).is_ok();
                         msg = json!({"event": if ok {"reconnect"} else {"keychain-error"}});
                     }
@@ -129,8 +120,8 @@ impl Broker {
                         msg = json!({"event":"login-failed"});
                     }
                     Some(
-                        "ready" | "history" | "selected" | "transcript" | "accepted" | "done"
-                        | "error" | "offline" | "login-failed" | "signed-out",
+                        "engine" | "connected" | "error" | "offline" | "login-failed"
+                        | "signed-out",
                     ) => {}
                     _ => break,
                 }
@@ -144,6 +135,7 @@ impl Broker {
             child,
             input,
             incoming,
+            actions,
         })
     }
 

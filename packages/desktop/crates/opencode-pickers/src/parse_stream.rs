@@ -619,6 +619,10 @@ impl<'de> Visitor<'de> for ModelsVisitor<'_> {
         };
 
         while let Some(entry) = seq.next_element_seed(WireModelSeed(fixture))? {
+            // Stock free models can arrive before the service finishes loading provider policy.
+            if opencode_ui::widgets::TRUSTED_COWORK && !fixture && entry.provider_id.as_deref() != Some("trustedrouter") {
+                continue;
+            }
             let speed = entry.exp_speed.or(entry.top_speed).flatten();
             let promotion = entry.exp_promotion.or(entry.top_promotion).flatten();
             let family_arc = entry.family.as_deref().map(|fam| {

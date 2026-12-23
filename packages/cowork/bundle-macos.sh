@@ -16,6 +16,9 @@ esac
 version=$(bun -p 'require("./package.json").version')
 grep -Fxq "version = \"$version\"" ../desktop/apps/cowork/Cargo.toml
 export OPENCODE_VERSION="$version" OPENCODE_CHANNEL=prod OPENCODE_TARGET="$target"
+export OPENCODE_RUNE_BUNDLE_ID="com.trustedrouter.cowork.opencodedesktop$suffix"
+export OPENCODE_RUNE_URL_SCHEME="trustedcowork"
+export OPENCODE_RUNE_VERSION="$version"
 (cd ../cli && bun run script/build.ts --single --skip-web-ui --skip-install ${opts[@]+"${opts[@]}"})
 engine="../cli/dist/cli-$target/bin/opencode"
 bun run build
@@ -31,13 +34,13 @@ install -m755 dist/cowork-host "$bin/cowork-host"
 for binary in "$bin"/*; do
   [[ "$(lipo -archs "$binary")" == "$cpu" ]]
 done
-install -m644 ../desktop/icons/trusted-cowork/icon.icns "$app/Contents/Resources/Cowork.icns"
+install -m644 ../desktop/apps/desktop/assets/nyte.icns "$app/Contents/Resources/Cowork.icns"
 plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
 field() { plutil -insert "$1" -string "$2" "$plist"; }
 field CFBundleIdentifier "com.trustedrouter.cowork.opencodedesktop$suffix"
-field CFBundleName "Trusted Cowork"
-field CFBundleDisplayName "Trusted Cowork"
+field CFBundleName "TrustedCowork"
+field CFBundleDisplayName "TrustedCowork"
 field CFBundleExecutable "Trusted Cowork"
 field CFBundlePackageType "APPL"
 field CFBundleIconFile "Cowork"

@@ -5,6 +5,7 @@ import type { Agent } from "@opencode/schema/agent"
 import { Cause, Clock, Context, Data, Deferred, Effect, Exit, Fiber, Option, Stream } from "effect"
 import { SessionError } from "@opencode/schema/session-error"
 import { Bus } from "../../bus.js"
+import { ConfidentialConfig } from "../../config/confidential.js"
 import { Snapshot } from "../../snapshot.js"
 import { Tool } from "../../tool.js"
 import { ToolOutput } from "../../tool-output.js"
@@ -20,7 +21,7 @@ import { createStreamEventPublisher } from "./publish-stream-event.js"
 import { SessionRunnerRetry } from "./retry.js"
 
 export type Outcome = Data.TaggedEnum<{
-  Completed: { readonly needsContinuation: boolean; readonly cache?: { started: number; ttl?: string } }
+  Completed: { readonly needsContinuation: boolean }
   Retry: {
     readonly error: SessionError.Error
     readonly decision: SessionRunnerRetry.Decision
@@ -31,6 +32,7 @@ export type Outcome = Data.TaggedEnum<{
   TrimMedia: {}
   RequireSignature: {}
   OutputLimit: { readonly needsContinuation: boolean }
+  EmptyResponse: {}
 }>
 export const Outcome = Data.taggedEnum<Outcome>()
 
@@ -164,23 +166,12 @@ export const make = Effect.gen(function* () {
                   if (input.endsTurnTool !== undefined && event.name === input.endsTurnTool) endsTurn = true
                   return publisher.toolExecution(event.id, event.name, outcome)
                 }),
-                // A failed tool's message reaches the model like its output does, so it gets the same limits.
                 Effect.catchTag("Tool.Error", (error) =>
-                  toolOutput.truncate({ content: [{ type: "text", text: error.message }] }).pipe(
-                    Effect.flatMap((bounded) =>
-                      publisher.failTool(
-                        event.id,
-                        {
-                          ...toSessionError(error),
-                          message: bounded.content
-                            .flatMap((item) => (item.type === "text" ? [item.text] : []))
-                            .join("\n"),
-                        },
-                        error.metadata,
-                      ),
-                    ),
-                    Effect.asVoid,
-                  ),
+                  Effect.gen(function* () {
+                    const failure = toSessionError(error)
+                    const message = yield* ToolOutput.truncateText(toolOutput, failure.message)
+                    yield* publisher.failTool(event.id, { ...failure, message }, error.metadata)
+                  }),
                 ),
               ),
             ).pipe(Effect.forkScoped),
@@ -383,6 +374,22 @@ export const make = Effect.gen(function* () {
           yield* publisher.failIncompleteTools()
         }
 
+        // A normal stop can carry only reasoning. Preserve usage and fail without replaying a paid turn.
+        if (
+          ConfidentialConfig.enabled &&
+          Exit.isSuccess(stream) &&
+          recorded.finish?.finish === "stop" &&
+          !recorded.hasVisibleOutput &&
+          !recorded.failure &&
+          !interrupted
+        )
+          yield* publisher.failAssistant({
+            type: "model.empty-response",
+            message: input.model.capabilities.tools
+              ? "The model returned no answer or tool call. Retry or choose another model."
+              : "The model returned no answer. This route is chat only. Choose a model marked Tools for workspace tasks.",
+          })
+
         const record = publisher.record()
         if (record.finish || record.failure) {
           const startSnapshot = yield* Fiber.join(pendingStartSnapshot)
@@ -430,10 +437,8 @@ export const make = Effect.gen(function* () {
         if (record.failure) return yield* new StepFailedError({ error: record.failure })
         const needsContinuation = !endsTurn && !input.lastStep && record.needsContinuation
         if (record.finish?.finish === "length") return Outcome.OutputLimit({ needsContinuation })
-        return Outcome.Completed({
-          needsContinuation,
-          cache: { started, ttl: SessionUsage.cacheTTL(record.finish?.usage, metadataKey) },
-        })
+        if (record.finish?.finish === "stop" && !record.hasVisibleOutput) return Outcome.EmptyResponse()
+        return Outcome.Completed({ needsContinuation })
       }),
     )
   }, Effect.scoped)

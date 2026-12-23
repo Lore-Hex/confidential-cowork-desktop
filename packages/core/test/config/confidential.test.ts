@@ -8,6 +8,37 @@ const capability = {
 }
 
 describe("confidential V2 configuration", () => {
+  test("live windows take precedence over bundled limits without changing output safeguards", () => {
+    const maple = "benthecarman/deepseek-v4.1-flash-1214-uncensored"
+    const model = { id: maple, tools: true, vision: false }
+    const bundled = ConfidentialConfig.document(JSON.stringify({ ...capability, models: [model] }))
+    expect(bundled.info.providers!.trustedrouter.models![maple].limit).toEqual({ context: 1048576, output: 8192 })
+
+    const models = [
+      { ...model, context: 65536, output: 4096 },
+      { ...model, id: "fixture/new-model", context: 524288, output: 32768 },
+      { ...model, id: "fixture/small-model", context: 2048 },
+    ]
+    const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models }))
+    const routes = info.providers!.trustedrouter.models!
+    expect(routes[maple].limit).toEqual({ context: 65536, output: 4096 })
+    expect(routes["fixture/new-model"].limit).toEqual({ context: 524288, output: 8192 })
+    expect(routes["fixture/small-model"].limit).toEqual({ context: 2048, output: 2048 })
+  })
+
+  test("stock picker badges and hosts reflect the supplied live route", () => {
+    const models = [
+      { ...capability.models[0], privacyTier: 4, providers: ["tinfoil", "privatemode"] },
+      { id: "fixture/chat", tools: false, vision: false, privacyTier: 3, providers: ["maple"] },
+    ]
+    const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models }))
+    const routes = info.providers!.trustedrouter.models!
+    expect(routes["nyte/trusted"].name).toBe("nyte/trusted · Trusted · tinfoil, privatemode")
+    expect(routes["fixture/chat"].name).toBe("fixture/chat · Verified/Confidential · maple · Chat only")
+    expect(routes["nyte/trusted"].variants).toEqual([])
+    expect(routes["nyte/trusted"].capabilities?.reasoning).toEqual({ supported: false })
+  })
+
   test("catalog metadata does not add models outside the live allowlist", () => {
     const { info } = ConfidentialConfig.document(JSON.stringify(capability))
     expect(info.providers!.trustedrouter.models).not.toHaveProperty("openuncensored/inkling-2-mini-uncensored")

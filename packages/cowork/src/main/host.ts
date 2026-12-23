@@ -5,7 +5,6 @@ import { startConfidentialBridge } from "./confidential-bridge"
 import { confidentialEnvironment, confidentialRuntimeConfig } from "./confidential-runtime"
 import { startConfidentialProcess } from "./service/confidential-process"
 import { TrustedRouterSignIn } from "./trustedrouter-sign-in"
-import { Controller } from "./controller"
 
 const profile = process.env.COWORK_PROFILE
 if (!profile || !isAbsolute(profile) || process.stdin.isTTY) process.exit(1)
@@ -14,7 +13,6 @@ const directory = join(root, "Workspace")
 await mkdir(directory, { recursive: true, mode: 0o700 })
 const emit = (event: object) => process.stdout.write(JSON.stringify(event) + "\n")
 let credential = ""
-let controller: Controller | undefined
 let runtime: Awaited<ReturnType<typeof startConfidentialProcess>> | undefined
 let bridge: Awaited<ReturnType<typeof startConfidentialBridge>> | undefined
 
@@ -32,7 +30,6 @@ const login = new TrustedRouterSignIn({
 })
 
 async function close() {
-  controller = undefined
   credential = ""
   bridge?.invalidate()
   await login.cancel()
@@ -42,9 +39,8 @@ async function close() {
   bridge = undefined
 }
 
-async function connect(key: string) {
-  if (!key || runtime) throw new Error("Invalid sign-in")
-  credential = key
+async function attach() {
+  if (runtime) throw new Error("Already attached")
   bridge = await startConfidentialBridge({
     readKey: async () => {
       if (!credential) throw new Error("Signed out")
@@ -57,8 +53,7 @@ async function connect(key: string) {
     [join(dirname(process.execPath), "cowork-engine")],
     confidentialEnvironment(root, config),
   )
-  controller = new Controller(runtime, routes, directory, emit)
-  await controller.start()
+  emit({ event: "engine", port: Number(new URL(runtime.url).port), password: runtime.password })
 }
 
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
@@ -76,17 +71,21 @@ for await (const line of lines) {
       await login.cancel()
       emit({ event: "signed-out" })
     } else if (input.action === "connect" && typeof input.key === "string") {
+      if (!runtime || credential || !input.key) throw new Error("Invalid sign-in")
+      credential = input.key
+      emit({ event: "connected" })
+    } else if (input.action === "attach" && !runtime) {
       try {
-        await connect(input.key)
+        await attach()
       } catch {
         await close()
         emit({ event: "offline" })
       }
     } else if (input.action === "logout") {
-      await close()
+      credential = ""
+      bridge?.invalidate()
+      await login.cancel()
       emit({ event: "erase" })
-    } else if (controller) {
-      await controller.handle(input)
     }
   } catch {
     emit({ event: "error" })
