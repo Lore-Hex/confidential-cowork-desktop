@@ -22,12 +22,29 @@ fn account(sign_in: bool) {
 }
 
 fn listen(mut host: Broker) {
-    let mut connected = false;
+    // Keychain may wait for the user indefinitely. Keep all account actions
+    // serialized here, without blocking Rune's first window or its event loop.
+    let notify = |message: &'static str| {
+        dispatch2::DispatchQueue::main().exec_async(move || notice(message));
+    };
+    let mut connected = match host.reconnect() {
+        Ok(true) => true,
+        Ok(false) => {
+            notify("Use TrustedCowork > Sign in with TrustedRouter to connect your account.");
+            false
+        }
+        Err(_) => {
+            notify(
+                "Could not read TrustedRouter credentials from Keychain. Sign in from the TrustedCowork menu.",
+            );
+            false
+        }
+    };
     let mut pending = false;
     while let Ok(message) = host.incoming.recv() {
         let result = match message["event"].as_str() {
             Some("login") if connected => {
-                notice("Already signed in with TrustedRouter.");
+                notify("Already signed in with TrustedRouter.");
                 continue;
             }
             Some("login") if !pending => {
@@ -43,26 +60,26 @@ fn listen(mut host: Broker) {
                 connected = true;
                 if pending {
                     pending = false;
-                    notice("Signed in with TrustedRouter.");
+                    notify("Signed in with TrustedRouter.");
                 }
                 continue;
             }
             Some("signed-out") => {
                 connected = false;
                 pending = false;
-                notice("Signed out of TrustedRouter.");
+                notify("Signed out of TrustedRouter.");
                 continue;
             }
             Some("keychain-error" | "login-failed" | "error") => {
                 pending = false;
-                notice("Could not complete the account change. Check Keychain and try again.");
+                notify("Could not complete the account change. Check Keychain and try again.");
                 continue;
             }
             Some("closed") => break,
             _ => continue,
         };
         if result.is_err() {
-            notice("Could not connect to TrustedRouter. Check Keychain and restart TrustedCowork.");
+            notify("Could not connect to TrustedRouter. Check Keychain and restart TrustedCowork.");
             break;
         }
     }
@@ -109,15 +126,6 @@ pub fn run() -> io::Result<()> {
     ACTIONS
         .set(host.actions.clone())
         .map_err(|_| io::ErrorKind::AlreadyExists)?;
-    match host.reconnect() {
-        Ok(false) => {
-            notice("Use TrustedCowork > Sign in with TrustedRouter to connect your account.")
-        }
-        Err(_) => notice(
-            "Could not read TrustedRouter credentials from Keychain. Sign in from the TrustedCowork menu.",
-        ),
-        Ok(true) => {}
-    }
     std::thread::spawn(move || listen(host));
     opencode_desktop::run_native();
     Ok(())
