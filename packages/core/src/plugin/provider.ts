@@ -41,7 +41,6 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = ConfidentialConf
       AzurePlugin,
       BifrostPlugin,
       CerebrasPlugin,
-      ChatGPTPlugin,
       CloudflareAIGatewayPlugin,
       CloudflareWorkersAIPlugin,
       DatabricksPlugin,
@@ -62,6 +61,8 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = ConfidentialConf
       OpencodePlugin,
       SnowflakeCortexPlugin,
       OpenAIPlugin,
+      // After OpenAIPlugin, so Sign in with ChatGPT is listed below the Codex sign-ins.
+      ChatGPTPlugin,
       PersistentPlugin,
       OpenAIContextCapsPlugin,
       OpenRouterPlugin,
