@@ -1,5 +1,15 @@
 # Trusted Cowork for Rune
 
+## TrustedCowork 0.7.0-alpha.2 candidate
+
+Integrates 189 commits from anomalyco/opencode dev through
+`990ce89a6a615c017e76714a9612e4e5ae9bcf53`. Upstream returned to the same
+Rune revision as alpha.1, `591bc516d500b169855c176a50eab40f38c11dec`.
+Project attribution in model requests does not change provider selection.
+The managed engine retains only the prompt cache key provider plugin.
+Chat-only selections still omit tools. Repeat the signed-package tests below
+in isolated QA; the alpha.1 release exception does not carry forward.
+
 ## TrustedCowork 0.7.0-alpha.1 candidate
 
 This candidate integrates OpenCode dev `efd798dfd7ff95e14eebb8e3b8a0a5875c3605c3`
