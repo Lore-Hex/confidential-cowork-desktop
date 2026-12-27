@@ -570,7 +570,9 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
             selected: if dark { t.alpha(c(k!("blue-500")), 0x26 as f32 / 255.0) } else if themed { t.alpha(c(k!("blue-500")), 0x14 as f32 / 255.0) } else { hex_or("#f5f8ff", Color::WHITE) },
             neutral: c(k!("background-bg-button-neutral")), neutral_ring: pick(k!("alpha-light-20"), k!("alpha-dark-14")),
             neutral_shadow: pick(k!("alpha-dark-40"), k!("alpha-dark-10")), submit: c(k!("background-bg-icon-button-contrast")),
-            submit_ring: pick(k!("alpha-light-40"), k!("grey-800")), submit_text: pick(k!("text-text-inverse"), k!("text-text-contrast")),
+            submit_ring: pick(k!("alpha-light-40"), k!("grey-800")),
+            // NYTE uses a lime submit surface in both modes. Keep white ink on other light themes.
+            submit_text: if !themed && !dark { text } else { pick(k!("text-text-inverse"), k!("text-text-contrast")) },
             contrast_text: c(k!("text-text-contrast")), focus: c(k!("border-border-focus")), dot: c(k!("grey-300")),
         },
     }
@@ -735,7 +737,7 @@ pub fn pal(dark: bool) -> Arc<Pal> {
 }
 
 /// The one rune-kit Kit, for markdown, code, diffs and the odometer: OpenCode's kit, its
-/// colours taken from `p` in a chosen theme so it follows the theme (the default keeps it as is).
+/// colours taken from `p` so controls also follow the bundled NYTE theme.
 /// Cached per theme generation and released when themes reload or unload.
 pub fn kit(p: &Pal) -> Arc<Kit> {
     let srgb = rune::theme::blends_srgb();
@@ -759,10 +761,8 @@ fn kit_from(p: &Pal) -> Kit {
     // The kit's controls ring in the app's `border-focus` (`assets/theme.json`), the same as
     // `crate::focus`, in the default theme too.
     k.c.border_focus = p.v2.border_focus;
-    if p.theme == 0 {
-        return k;
-    }
     let c = &mut k.c;
+    if p.theme == 0 { c.submit_fg = p.q.submit_text; }
     (c.page, c.bg_base, c.bg_deep, c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.bg_deep, p.bg_base, p.bg_deep, p.layer1, p.layer2, p.layer3, p.q.layer4);
     (c.bg_contrast, c.bg_accent, c.bg_button_neutral, c.bg_icon_button_contrast) = (p.contrast, p.bg_accent, p.q.neutral, p.q.submit);
     (c.text_base, c.text_muted, c.text_faint, c.text_accent, c.text_contrast) = (p.text, p.muted, p.faint, p.accent, p.q.contrast_text);

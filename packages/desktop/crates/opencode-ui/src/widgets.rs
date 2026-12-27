@@ -125,7 +125,7 @@ pub fn nyte_lockup(p: &Pal, width: f32) -> El {
     let scale = (width / 370.0).clamp(0.0, 1.0);
     let w = 123.0 * scale;
     let h = w * 136.8 / 706.9;
-    let ink = rune::color::hex(if p.dark { "#f5f2ec" } else { "#151311" }).unwrap_or(p.text);
+    let ink = if p.theme == 0 { p.accent } else { p.text };
     row()
         .role("img")
         .label_static("NYTE TrustedCowork")
