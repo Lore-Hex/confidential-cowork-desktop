@@ -258,7 +258,7 @@
     },
     "packages/cowork": {
       "name": "@nyte/cowork",
-      "version": "0.7.0-alpha.2",
+      "version": "0.7.0-alpha.3",
       "dependencies": {
         "@lore-hex/trusted-router": "0.4.0",
         "effect": "catalog:",

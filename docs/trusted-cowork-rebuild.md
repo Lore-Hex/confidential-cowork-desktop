@@ -1,5 +1,13 @@
 # Trusted Cowork for Rune
 
+## TrustedCowork 0.7.0-alpha.3 candidate
+
+Based on alpha.2, with the NYTE website palette in the default Rune theme.
+In a disposable profile, check New Chat and an active conversation in both
+light and dark modes. Look for sky or deep teal navigation, lilac selections,
+the NYTE mark and a dark arrow on the lime send button. Switch to another
+theme and back in Appearance. Repeat the signed-package checks below.
+
 ## TrustedCowork 0.7.0-alpha.2 candidate
 
 Integrates 189 commits from anomalyco/opencode dev through
