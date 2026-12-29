@@ -20,7 +20,7 @@ use crate::schema::media::{MediaKind, detect_media_type};
 use crate::schema::messages::{
     AssistantContentPart, AssistantMessage, MediaPart, Message, ToolResultPart,
 };
-use crate::schema::request::Request;
+use crate::schema::request::TextRequest;
 use crate::schema::tools::{ToolDefinition, ToolResultContentPart, ToolResultValue};
 use crate::transport::ExecutedResponse;
 
@@ -142,7 +142,7 @@ impl ProviderAdapter for MetaResponsesAdapter {
         NAME
     }
 
-    fn lower_media(&self, part: &MediaPart, _request: &Request) -> Option<Value> {
+    fn lower_media(&self, part: &MediaPart, _request: &TextRequest) -> Option<Value> {
         if part.media.kind() != MediaKind::Audio {
             return None;
         }
@@ -225,7 +225,7 @@ impl DialectAdapter for MetaResponsesAdapter {
                 );
                 synth.insert("output_index".into(), Value::Number((index as u64).into()));
                 synth.insert("item".into(), Value::Object(item_obj.clone()));
-                state.normalize_event(&mut synth);
+                state.normalize_event(&mut synth)?;
                 let Some(norm_item) = synth.get("item").and_then(Value::as_object) else {
                     continue;
                 };
@@ -416,11 +416,11 @@ impl LanguageProtocol for MetaResponsesProtocol {
         open_responses::PATH
     }
 
-    fn supports_effort_updates(&self, request: &Request) -> bool {
+    fn supports_effort_updates(&self, request: &TextRequest) -> bool {
         open_responses::OpenResponsesProtocol.supports_effort_updates(request)
     }
 
-    fn encode_request(&self, request: &Request) -> Result<Map<String, Value>> {
+    fn encode_request(&self, request: &TextRequest) -> Result<Map<String, Value>> {
         let key = request.model.metadata_key();
         let mut rewritten = request.clone();
         rewritten.messages = request
@@ -473,7 +473,7 @@ impl LanguageProtocol for MetaResponsesProtocol {
         open_responses::encode_request_with_dialect(&rewritten, &MetaResponsesAdapter)
     }
 
-    fn decode_stream(&self, request: &Request, response: ExecutedResponse) -> EventStream {
+    fn decode_stream(&self, request: &TextRequest, response: ExecutedResponse) -> EventStream {
         open_responses::decode_stream_with_dialect(
             request,
             response,

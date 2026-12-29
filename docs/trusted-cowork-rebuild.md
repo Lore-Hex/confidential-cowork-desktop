@@ -2,6 +2,12 @@
 
 ## TrustedCowork 0.7.0-alpha.4 candidate
 
+Based on OpenCode 2.7.0, integrating 317 commits through the December 29
+`anomalyco/opencode` default branch (`dev`) at
+`6501e2e1294a048913635ab151d6557abf4742df` with Rune
+`ec7aade8c856af229a291162ddd38b85c564b8e7`. The upstream models.dev
+snapshot and local bundled metadata do not authorize any endpoint.
+
 This is the privacy-mode baseline for subsequent signed builds. In Settings >
 Preferences > TrustedRouter privacy, the default is Confidential. Selecting
 ZDR or Open requires confirmation and a restart. The managed host reads the
