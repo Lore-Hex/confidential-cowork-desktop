@@ -159,6 +159,7 @@ impl SettingsHost for App {
         fn set_renderer(&mut self, renderer: Renderer);
         fn active_renderer(&self) -> rune::RendererKind;
         fn render_tier(&self) -> Option<rune::RenderTier>;
+        fn hardware_gpu(&self) -> HardwareGpu;
         fn integrations(&self, dir: Option<&str>) -> Option<&[std::sync::Arc<Integration>]>;
         fn open_connect(&mut self, provider: Option<&str>, from_settings: bool, tx: &mut Tx);
         fn sync_mcp(&mut self, dir: &str);
@@ -313,6 +314,17 @@ impl SettingsHost for App {
 
     fn can_manage_providers(&self) -> bool {
         crate::managed::ENGINE.get().is_none()
+    }
+
+    fn inference_privacy(&self) -> Option<crate::InferencePrivacy> {
+        crate::managed::ENGINE.get().map(|engine| engine.privacy)
+    }
+
+    fn change_inference_privacy(&mut self, mode: crate::InferencePrivacy, tx: &mut Tx) {
+        let Some(engine) = crate::managed::ENGINE.get() else { return };
+        if mode != engine.privacy && self.persists() && (engine.confirm_change)(mode) {
+            self.relaunch(tx);
+        }
     }
 
     fn provider_rows(&self, dir: Option<&str>) -> Vec<ProviderRow> {

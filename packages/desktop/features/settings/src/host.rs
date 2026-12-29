@@ -28,7 +28,7 @@ use opencode_kit::model::Model;
 use crate::Settings;
 use crate::jobs::SettingsJob;
 use crate::pages;
-use crate::types::{ReduceMotion, Renderer, RendererOverride, TextRenderer};
+use crate::types::{HardwareGpu, ReduceMotion, Renderer, RendererOverride, TextRenderer};
 
 /// Object-safe host boundary for the Settings screen, preferences, search, and all built-in pages.
 pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + opencode_kernel::AppOverlays {
@@ -192,6 +192,8 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         opencode_ui::style::permanent_cpu_canvas()
             || self.render_tier().is_some_and(rune::RenderTier::is_software)
     }
+    /// Whether this window has settled on a hardware GPU for GPU-only text renderers (`Slug`).
+    fn hardware_gpu(&self) -> HardwareGpu;
     /// Renderer preference captured when this session launched, for restart detection.
     fn launch_renderer(&self) -> Renderer {
         Renderer::default()
@@ -237,6 +239,10 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn can_manage_providers(&self) -> bool {
         true
     }
+    fn inference_privacy(&self) -> Option<InferencePrivacy> {
+        None
+    }
+    fn change_inference_privacy(&mut self, _mode: InferencePrivacy, _tx: &mut Tx) {}
     fn provider_rows(&self, _dir: Option<&str>) -> Vec<ProviderRow> {
         Vec::new()
     }
@@ -448,4 +454,40 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     /// Schedules an off-thread server request whose [`crate::jobs::SettingsReply`] comes back
     /// through [`crate::jobs::apply_reply`].
     fn spawn_job(&mut self, _job: SettingsJob) {}
+}
+
+/// Managed runtimes own this preference, not the project's server configuration.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InferencePrivacy {
+    Confidential,
+    Zdr,
+    Open,
+}
+
+impl InferencePrivacy {
+    pub const ALL: [Self; 3] = [Self::Confidential, Self::Zdr, Self::Open];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Confidential => "confidential",
+            Self::Zdr => "zdr",
+            Self::Open => "open",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Confidential => "Confidential",
+            Self::Zdr => "ZDR",
+            Self::Open => "Open",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Confidential => "Only verified confidential compute with end-to-end encryption and zero data retention.",
+            Self::Zdr => "Zero data retention required. Providers may process content without confidential compute.",
+            Self::Open => "All eligible chat models. Providers may retain prompts, files and tool results.",
+        }
+    }
 }

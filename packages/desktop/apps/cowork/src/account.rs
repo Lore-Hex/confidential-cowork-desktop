@@ -1,6 +1,7 @@
 //! Only the native app owns Keychain access. Rune gets the authenticated OpenCode
 //! server connection and two account actions, never the provider credential.
-use crate::broker::Broker;
+use crate::broker::{self, Broker};
+use opencode_desktop::InferencePrivacy;
 use serde_json::{Value, json};
 use std::io;
 use std::sync::{OnceLock, mpsc::SyncSender};
@@ -19,6 +20,26 @@ fn account(sign_in: bool) {
     if let Some(sender) = ACTIONS.get() {
         let _ = sender.try_send(json!({"event": if sign_in { "login" } else { "logout" }}));
     }
+}
+
+fn confirm_change(mode: InferencePrivacy) -> bool {
+    let action = "Switch and Restart";
+    let result = rfd::MessageDialog::new()
+        .set_title(format!("Switch to {}?", mode.label()))
+        .set_description(format!(
+            "{}\n\nTrustedCowork will restart and stop running tasks. Each mode has separate chats, drafts and approvals. Switch back to return to them.",
+            mode.description()
+        ))
+        .set_buttons(rfd::MessageButtons::OkCancelCustom(action.into(), "Cancel".into()))
+        .show();
+    if !matches!(result, rfd::MessageDialogResult::Custom(choice) if choice == action) {
+        return false;
+    }
+    if !broker::save_privacy(mode) {
+        notice("Could not save the privacy setting in Keychain. Your current mode is unchanged.");
+        return false;
+    }
+    true
 }
 
 fn listen(mut host: Broker) {
@@ -102,7 +123,8 @@ pub fn run() -> io::Result<()> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let mut host = Broker::spawn()?;
-    host.send(&json!({"action":"attach"}))?;
+    let privacy = broker::privacy();
+    host.send(&json!({"action":"attach", "privacy":privacy.id()}))?;
     let mut ready = host
         .incoming
         .recv_timeout(Duration::from_secs(45))
@@ -115,13 +137,15 @@ pub fn run() -> io::Result<()> {
         return Err(io::ErrorKind::InvalidData.into());
     };
     let password = zeroize::Zeroizing::new(password);
-    if ready["event"] != "engine" || password.len() != 43 {
+    if ready["event"] != "engine" || ready["privacy"] != privacy.id() || password.len() != 43 {
         return Err(io::ErrorKind::InvalidData.into());
     }
     opencode_desktop::bind_local_engine(
         port.ok_or(io::ErrorKind::InvalidData)?,
         &password,
         account,
+        privacy,
+        confirm_change,
     );
     ACTIONS
         .set(host.actions.clone())

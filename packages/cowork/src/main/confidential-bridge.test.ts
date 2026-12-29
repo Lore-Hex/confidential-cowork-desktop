@@ -56,6 +56,7 @@ for (const endpoint of ["chat/completions", "responses"]) {
             provider: {
               min_privacy: "confidential",
               data_collection: "deny",
+              usage: "credits",
               order: ["tinfoil", "privatemode"],
               only: ["tinfoil", "privatemode"],
             },
@@ -191,6 +192,7 @@ test("refresh cannot weaken the displayed tier or add an undisclosed provider be
           order: ["privatemode"],
           min_privacy: "confidential",
           data_collection: "deny",
+          usage: "credits",
         },
       },
     ])
@@ -262,6 +264,7 @@ test("SDK bridge preserves streams and tools while enforcing privacy", async () 
     expect(requests[0].body.provider).toEqual({
       min_privacy: "confidential",
       data_collection: "deny",
+      usage: "credits",
       order: ["tinfoil", "privatemode"],
       only: ["tinfoil", "privatemode"],
     })

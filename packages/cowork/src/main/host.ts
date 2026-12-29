@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
 import { createInterface } from "node:readline"
 import { startConfidentialBridge } from "./confidential-bridge"
+import { privacyMode, type PrivacyMode } from "./confidential-policy"
 import { confidentialEnvironment, confidentialRuntimeConfig } from "./confidential-runtime"
 import { startConfidentialProcess } from "./service/confidential-process"
 import { TrustedRouterSignIn } from "./trustedrouter-sign-in"
@@ -39,21 +40,22 @@ async function close() {
   bridge = undefined
 }
 
-async function attach() {
+async function attach(privacy: PrivacyMode) {
   if (runtime) throw new Error("Already attached")
   bridge = await startConfidentialBridge({
+    privacy,
     readKey: async () => {
       if (!credential) throw new Error("Signed out")
       return credential
     },
   })
   const routes = await bridge.models()
-  const config = confidentialRuntimeConfig(bridge.url, bridge.token, routes)
+  const config = confidentialRuntimeConfig(bridge.url, bridge.token, routes, privacy)
   runtime = await startConfidentialProcess(
     [join(dirname(process.execPath), "cowork-engine")],
-    confidentialEnvironment(root, config),
+    confidentialEnvironment(root, config, privacy),
   )
-  emit({ event: "engine", port: Number(new URL(runtime.url).port), password: runtime.password })
+  emit({ event: "engine", privacy, port: Number(new URL(runtime.url).port), password: runtime.password })
 }
 
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
@@ -76,7 +78,7 @@ for await (const line of lines) {
       emit({ event: "connected" })
     } else if (input.action === "attach" && !runtime) {
       try {
-        await attach()
+        await attach(privacyMode(input.privacy))
       } catch {
         await close()
         emit({ event: "offline" })

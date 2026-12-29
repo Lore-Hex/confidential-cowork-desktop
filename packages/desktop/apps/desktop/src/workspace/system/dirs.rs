@@ -43,8 +43,13 @@ const DEBUG_APP_ID: &str = "rune-opencode.debug";
 pub(crate) fn app() -> Option<&'static AppDirs> {
     static DIRS: OnceLock<Option<AppDirs>> = OnceLock::new();
     DIRS.get_or_init(|| {
-        if crate::managed::ENGINE.get().is_some() {
-            return AppDirs::new(if cfg!(debug_assertions) { "trustedcowork.debug" } else { "trustedcowork" });
+        if let Some(engine) = crate::managed::ENGINE.get() {
+            // Keep drafts, selected models, open tabs and approvals scoped to the active mode.
+            let base = if cfg!(debug_assertions) { "trustedcowork.debug" } else { "trustedcowork" };
+            return match engine.privacy {
+                crate::InferencePrivacy::Confidential => AppDirs::new(base),
+                mode => AppDirs::new(&format!("{base}.{}", mode.id())),
+            };
         }
         let dirs = AppDirs::new(APP_ID)?;
         // A `RUNE_DIRS_ROOT` run is apart already, and the harness seeds `rune-opencode` there.

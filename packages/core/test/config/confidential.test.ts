@@ -8,6 +8,40 @@ const capability = {
 }
 
 describe("confidential V2 configuration", () => {
+  test("lower tiers require explicit opt-in and show accurate route badges", () => {
+    const route = (id: string, privacyTier: number) => ({
+      id,
+      privacyTier,
+      providers: ["example"],
+      tools: true,
+      vision: false,
+    })
+    const models = [
+      route("nyte/auto", 0),
+      route("fixture/no-store", 1),
+      route("nyte/zdr", 2),
+      route("nyte/confidential", 3),
+    ]
+    const config = (privacy?: string, start = 0) =>
+      ConfidentialConfig.document(JSON.stringify({ ...capability, privacy, models: models.slice(start) })).info
+    expect(() => config()).toThrow()
+    expect(() => config("unknown")).toThrow()
+    expect(() => config("zdr", 1)).toThrow()
+    expect(() => config("confidential", 2)).toThrow()
+    expect(String(config("zdr", 2).model?.model)).toBe("nyte/zdr")
+    const open = config("open")
+    expect(String(open.model?.model)).toBe("nyte/auto")
+    const picker = open.providers!.trustedrouter.models!
+    expect(picker["nyte/auto"].name).toBe("nyte/auto · Open · example")
+    expect(picker["nyte/zdr"].name).toBe("nyte/zdr · ZDR · example")
+    expect(picker["fixture/no-store"].name).toBe("fixture/no-store · No storage · example")
+    expect(() =>
+      ConfidentialConfig.document(
+        JSON.stringify({ ...capability, privacy: "open", models: [route("nyte/confidential", 0)] }),
+      ),
+    ).toThrow()
+  })
+
   test("live windows take precedence over bundled limits without changing output safeguards", () => {
     const maple = "benthecarman/deepseek-v4.1-flash-1214-uncensored"
     const model = { id: maple, tools: true, vision: false }
@@ -44,7 +78,7 @@ describe("confidential V2 configuration", () => {
     expect(info.providers!.trustedrouter.models).not.toHaveProperty("openuncensored/inkling-2-mini-uncensored")
   })
 
-  test("picker uses the live capabilities and retains Trusted as default regardless of list order", () => {
+  test("picker uses the live capabilities and defaults to Confidential regardless of list order", () => {
     const models = [
       { id: "nyte/confidential", tools: true, vision: false },
       { id: "benthecarman/inkling-2-small-uncensored", tools: false, vision: false },
@@ -54,7 +88,7 @@ describe("confidential V2 configuration", () => {
     const { info } = ConfidentialConfig.document(JSON.stringify({ ...capability, models }))
     const picker = info.providers!.trustedrouter.models!
     expect(Object.keys(picker)).toEqual(models.map(({ id }) => id))
-    expect(String(info.model?.model)).toBe("nyte/trusted")
+    expect(String(info.model?.model)).toBe("nyte/confidential")
     expect(picker["nyte/confidential"].name).toBe("NYTE Confidential (automatic)")
     expect(picker[models[1].id].capabilities).toMatchObject({ tools: false, input: ["text"] })
     expect(picker[models[2].id].capabilities).toMatchObject({ tools: true, input: ["text", "image"] })

@@ -1,15 +1,23 @@
 import { join } from "node:path"
-import type { ConfidentialRoutes } from "./confidential-policy"
+import type { ConfidentialRoutes, PrivacyMode } from "./confidential-policy"
 
-export function confidentialRuntimeConfig(baseURL: string, token: string, models: ConfidentialRoutes) {
+export function confidentialRuntimeConfig(
+  baseURL: string,
+  token: string,
+  models: ConfidentialRoutes,
+  privacy: PrivacyMode = "confidential",
+) {
   return JSON.stringify({
+    privacy,
     baseURL,
     token,
     models: Array.from(models, ([id, route]) => ({ ...route, id })),
   })
 }
 
-export function confidentialEnvironment(root: string, config: string) {
+export function confidentialEnvironment(profile: string, config: string, privacy: PrivacyMode = "confidential") {
+  // Preserve existing chats in Confidential. Never replay them into a less restrictive engine.
+  const root = privacy === "confidential" ? profile : join(profile, "modes", privacy)
   return {
     TRCC_CONFIG: config,
     OPENCODE_DISABLE_PROJECT_CONFIG: "true",

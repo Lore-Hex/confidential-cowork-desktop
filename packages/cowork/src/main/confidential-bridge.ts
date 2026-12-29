@@ -4,7 +4,13 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { TrustedRouter } from "@lore-hex/trusted-router"
 import { Schema } from "effect"
-import { confidentialModels, confidentialRequest, type ConfidentialRoutes } from "./confidential-policy"
+import {
+  confidentialModels,
+  confidentialRequest,
+  privacyMode,
+  type ConfidentialRoutes,
+  type PrivacyMode,
+} from "./confidential-policy"
 import { transport as makeTransport, type RequestFn } from "./transport"
 
 export async function boundedJSON(response: Response, limit: number) {
@@ -31,8 +37,12 @@ export async function boundedJSON(response: Response, limit: number) {
   }
 }
 
+const confidentialOrigin = "https://api.confidential.trustedrouter.com/v1"
+const standardOrigin = "https://api.trustedrouter.com/v1"
+
 /** Only this process holds the real API key. The sidecar receives a scoped local capability. */
 export async function startConfidentialBridge(options: {
+  privacy?: PrivacyMode
   readKey(): Promise<string>
   fetch?: RequestFn
   maxBytes?: number
@@ -42,8 +52,9 @@ export async function startConfidentialBridge(options: {
   const active = new Set<AbortController>()
   const transport = makeTransport((input, init) => (options.fetch ?? fetch)(input, { ...init, redirect: "error" }))
 
+  const mode = privacyMode(options.privacy)
   const catalog = new TrustedRouter({
-    baseUrl: "https://api.confidential.trustedrouter.com/v1",
+    baseUrl: mode === "confidential" ? confidentialOrigin : standardOrigin,
     fetchImpl: transport,
     maxRetries: 0,
     regionalFailover: false,
@@ -61,7 +72,7 @@ export async function startConfidentialBridge(options: {
       .rawRequest("GET", "/models?include=endpoints", { timeout: 10_000 })
       .then(async (response) => {
         if (!response.ok) throw new Error("Catalog unavailable")
-        const result = confidentialModels(await boundedJSON(response, 32 * 1024 * 1024), presented)
+        const result = confidentialModels(await boundedJSON(response, 32 * 1024 * 1024), presented, mode)
         presented ??= result
         cached = { models: result, expires: Date.now() + 300_000 }
 
@@ -155,7 +166,9 @@ export async function startConfidentialBridge(options: {
 
       const client = new TrustedRouter({
         apiKey,
-        baseUrl: "https://api.confidential.trustedrouter.com/v1",
+        // A stricter model keeps the confidential ingress in every picker.
+        baseUrl:
+          mode === "confidential" || body.provider.min_privacy === "confidential" ? confidentialOrigin : standardOrigin,
         fetchImpl: transport,
         maxRetries: 0,
         regionalFailover: false,
@@ -170,7 +183,7 @@ export async function startConfidentialBridge(options: {
         const code = Schema.is(Schema.String)(candidate) && /^[a-z_]{1,64}$/.test(candidate) ? candidate : undefined
         fail(
           upstream.status,
-          `Confidential inference failed (HTTP ${upstream.status}${code ? `, ${code}` : ""}).`,
+          `TrustedRouter inference failed (HTTP ${upstream.status}${code ? `, ${code}` : ""}).`,
           code,
         )
 
@@ -188,7 +201,7 @@ export async function startConfidentialBridge(options: {
         signal: controller.signal,
       })
     } catch {
-      fail(502, "Confidential inference unavailable. Sign in and select a confidential model.")
+      fail(502, "TrustedRouter inference unavailable. Sign in and select an eligible model.")
     } finally {
       clearTimeout(timer)
       active.delete(controller)

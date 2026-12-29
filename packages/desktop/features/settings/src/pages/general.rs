@@ -14,7 +14,7 @@ use opencode_ui::style::UI;
 use rune::{Color, El, Tx, col, row, text};
 
 use super::{header_with, page_with};
-use crate::host::SettingsHost;
+use crate::host::{InferencePrivacy, SettingsHost};
 use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
 use crate::types::{DockPlacement, TerminalMarkShell};
 use crate::{Choice as _, FollowUp, Settings, StartIn, TitlebarPosition, Worktree, change_settings, list, set_terminal_placement, setting, switch};
@@ -232,6 +232,17 @@ fn general_section_frame(s: &dyn SettingsHost, p: &Pal, rows: Vec<(&str, El)>) -
 #[inline(never)]
 fn build_general_section<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let mut rows = super::sidebar_nav::rows(s, p);
+    if let Some(mode) = s.inference_privacy() {
+        let key = "settings-inference-privacy";
+        let label = "TrustedRouter privacy";
+        let options = InferencePrivacy::ALL.into_iter().map(|m| (m.id().to_owned(), m.label().to_owned())).collect();
+        let control = super::select(s, p, "settings-inference-privacy-select", label, options, mode.id(), |host, id, tx| {
+            if let Some(next) = InferencePrivacy::ALL.into_iter().find(|m| m.id() == id) {
+                host.change_inference_privacy(next, tx);
+            }
+        });
+        rows.insert(0, (key, setting(p, key, label, mode.description(), control)));
+    }
     preferences::push_rows(s, p, MAIN_PREFERENCES, &mut rows);
     rows.push(terminal_placement_row(p, placement(s, p)));
     preferences::push_rows(s, p, TAIL_PREFERENCES, &mut rows);

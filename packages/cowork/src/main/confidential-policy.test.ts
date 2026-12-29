@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CONFIDENTIAL_MODEL, confidentialModels, confidentialRequest } from "./confidential-policy"
+import { TRUSTED_MODEL, confidentialModels, confidentialRequest } from "./confidential-policy"
 import { confidentialRuntimeConfig } from "./confidential-runtime"
 
 const trusted = {
@@ -210,7 +210,7 @@ describe("confidential model boundary", () => {
 
   test("no automatic downgrade when Trusted disappears; named models remain selectable", () => {
     const routes = confidentialModels({ data: [confidential, named] })
-    expect(() => confidentialRequest({ model: CONFIDENTIAL_MODEL }, routes)).toThrow()
+    expect(() => confidentialRequest({ model: TRUSTED_MODEL }, routes)).toThrow()
     expect(confidentialRequest({ model: named.id }, routes).model).toBe(named.id)
   })
 
@@ -308,7 +308,7 @@ describe("confidential model boundary", () => {
 
   test("preserves explicit fallback refusals", () => {
     for (const patch of [{ allow_fallbacks: false }, { provider: { allow_fallbacks: false } }]) {
-      const body = confidentialRequest({ model: CONFIDENTIAL_MODEL, ...patch }, trustedOnly)
+      const body = confidentialRequest({ model: TRUSTED_MODEL, ...patch }, trustedOnly)
       expect(body.allow_fallbacks).toBe(false)
     }
   })
@@ -318,7 +318,7 @@ describe("confidential model boundary", () => {
 
     const body = confidentialRequest(
       {
-        model: CONFIDENTIAL_MODEL,
+        model: TRUSTED_MODEL,
         tools,
         provider: { min_privacy: "none", data_collection: "allow", only: ["other"] },
       },
@@ -328,6 +328,7 @@ describe("confidential model boundary", () => {
     expect(body.provider).toEqual({
       min_privacy: "confidential",
       data_collection: "deny",
+      usage: "credits",
       order: ["tinfoil", "privatemode"],
       only: ["tinfoil", "privatemode"],
     })
@@ -335,7 +336,7 @@ describe("confidential model boundary", () => {
     expect(body.tools).toEqual(tools)
   })
   test("only Responses carries store=false, never Chat Completions", () => {
-    const input = { model: CONFIDENTIAL_MODEL, store: false }
+    const input = { model: TRUSTED_MODEL, store: false }
     const allowed = trustedOnly
     expect(confidentialRequest(input, allowed)).not.toHaveProperty("store")
     expect(confidentialRequest(input, allowed, true).store).toBe(false)
@@ -351,7 +352,7 @@ describe("confidential model boundary", () => {
     { base_url: "https://other.test" },
   ]) {
     test(`rejects request override ${JSON.stringify(patch)}`, () => {
-      expect(() => confidentialRequest({ model: CONFIDENTIAL_MODEL, ...patch }, trustedOnly)).toThrow()
+      expect(() => confidentialRequest({ model: TRUSTED_MODEL, ...patch }, trustedOnly)).toThrow()
     })
   }
 })
