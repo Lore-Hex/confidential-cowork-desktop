@@ -14,7 +14,24 @@ const APP: &str = "com.trustedrouter.cowork.opencodedesktop";
 #[cfg(debug_assertions)]
 const APP: &str = "com.trustedrouter.cowork.opencodedesktop.rune-dev";
 const ACCOUNT: &str = "TrustedRouter";
+const PRIVACY: &str = "InferencePrivacy";
 const NOT_FOUND: i32 = -25300;
+
+// A project file, tool environment or server config must not be able to opt in.
+pub fn privacy() -> opencode_desktop::InferencePrivacy {
+    use opencode_desktop::InferencePrivacy;
+    let Ok(value) = get_generic_password(APP, PRIVACY) else {
+        return InferencePrivacy::Confidential;
+    };
+    InferencePrivacy::ALL
+        .into_iter()
+        .find(|mode| mode.id().as_bytes() == value)
+        .unwrap_or(InferencePrivacy::Confidential)
+}
+
+pub fn save_privacy(mode: opencode_desktop::InferencePrivacy) -> bool {
+    set_generic_password(APP, PRIVACY, mode.id().as_bytes()).is_ok()
+}
 
 pub struct Broker {
     child: Child,

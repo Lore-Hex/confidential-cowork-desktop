@@ -168,7 +168,7 @@ try {
 
   assert.ok(selected.data, "default model did not activate")
   assert.equal(selected.data.providerID, "trustedrouter")
-  assert.equal(selected.data.id, "nyte/trusted")
+  assert.equal(selected.data.id, "nyte/confidential")
   const providers = await read("/api/provider")
   assert.deepEqual(
     providers.data.map((p: { id: string }) => p.id),
@@ -189,7 +189,7 @@ try {
   const generated = await read("/api/experimental/generate", { prompt: "Reply PONG" })
   assert.equal(generated.data.text, "PONG")
 
-  for (const id of ["nyte/confidential", named, chat, maple]) {
+  for (const id of ["nyte/trusted", named, chat, maple]) {
     const result = await read("/api/experimental/generate", {
       prompt: "Reply PONG",
       model: { providerID: "trustedrouter", id },
@@ -198,7 +198,7 @@ try {
     assert.equal(result.data.text, "PONG")
   }
 
-  assert.deepEqual(calls, [...choices.keys()])
+  assert.deepEqual(calls, ["nyte/confidential", "nyte/trusted", named, chat, maple])
 
   for (const id of [named, chat]) {
     const before = calls.length
@@ -268,7 +268,7 @@ try {
     throw new Error("Missing " + event)
   }
   const ready = await until("ready")
-  assert.equal(ready.model, "nyte/trusted")
+  assert.equal(ready.model, "nyte/confidential")
   assert.deepEqual(ready.models, [
     { id: "nyte/trusted", tools: true, privacyTier: 4, providers: ["tinfoil", "privatemode"] },
     { id: "nyte/confidential", tools: true, privacyTier: 3, providers: ["tinfoil", "chutes"] },

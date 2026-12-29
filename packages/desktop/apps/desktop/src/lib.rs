@@ -244,6 +244,7 @@ mod stdio;
 mod app;
 mod managed;
 pub use managed::bind_local_engine;
+pub use opencode_feature_settings::host::InferencePrivacy;
 mod dialogs;
 mod exports;
 mod kernel;

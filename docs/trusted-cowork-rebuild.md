@@ -1,5 +1,30 @@
 # Trusted Cowork for Rune
 
+## TrustedCowork 0.7.0-alpha.4 candidate
+
+This is the privacy-mode baseline for subsequent signed builds. In Settings >
+Preferences > TrustedRouter privacy, the default is Confidential. Selecting
+ZDR or Open requires confirmation and a restart. The managed host reads the
+preference from a separate Keychain item, never from projects or sessions.
+Missing, unreadable or unknown values resolve to Confidential. The original
+profile remains Confidential; the other modes have separate engine stores
+and Rune profiles. They share the account, not drafts, history or approvals.
+Files in a project the user opens are still accessible in that project.
+
+| Mode | Initial model | Allowed prepaid chat routes |
+| --- | --- | --- |
+| Confidential | `nyte/confidential` | Verified/Confidential and Trusted |
+| ZDR | `nyte/zdr` | Explicit zero retention or stronger; confidential compute is not guaranteed |
+| Open | `nyte/auto` | All eligible named routes, including providers that can retain content |
+
+Qualify the signed app in isolated QA. Check the first launch and upgrade,
+cancel a mode change, switch through all three modes, restart and return to
+Confidential. Verify provider badges, tool availability and privacy floors,
+including stricter aliases in Open. Verify a draft, chat, selected model and
+opt-in auto-accept from one mode never appear in another. Do not use private
+content in these tests. Retain all existing login, streaming, tool and sign-out
+gates. Earlier candidate notes below describe historical defaults.
+
 ## TrustedCowork 0.7.0-alpha.3 candidate
 
 Based on alpha.2, with the NYTE website palette in the default Rune theme.
@@ -148,10 +173,10 @@ metadata alongside the updated upstream catalog. It cannot grant eligibility.
 
 The desktop owns its loopback runtime and never adopts a normal OpenCode daemon.
 TrustedRouter PKCE and OS-encrypted credentials remain in the main process. The
-SDK bridge retains `https://api.confidential.trustedrouter.com/v1`. NYTE TrustedRouter
-defaults to `nyte/trusted` (tier 4, Tinfoil first then PrivateMode). The picker
-also offers `nyte/confidential` and individually eligible named chat models.
-For a named model each eligible prepaid endpoint must itself advertise tier 3
+SDK bridge retains `https://api.confidential.trustedrouter.com/v1` for every
+Confidential or Trusted selection, even in the broader pickers. NYTE TrustedRouter
+defaults to `nyte/confidential`; `nyte/trusted` remains available (tier 4,
+Tinfoil first then PrivateMode). For Confidential each prepaid endpoint must itself advertise tier 3
 or 4, an attested gateway, E2EE, confidential compute and zero retention.
 The model's aggregate rating cannot qualify other providers. Tool support is
 checked on those same endpoints. Chat-only models cannot receive tool definitions.
@@ -164,6 +189,14 @@ The bridge pins each named request to its selected model and eligible providers,
 preferring Tinfoil where available. Explicit no-fallback requests stay single-route.
 Unavailable selections require an explicit change, not a different default.
 Project/global configuration cannot replace that provider or relax tool approvals. No alternative API host is used on failure.
+
+Only the two opt-in modes load the broader catalog through the SDK at
+`https://api.trustedrouter.com/v1`. At that origin the hard minimum is
+`provider.min_privacy=zdr` for tier 2, `no_store` for tier 1 and `open` for
+tier 0. A tier 1 endpoint is not ZDR. Tier 2 requires explicit zero retention
+and no content storage. All tiers require a known tier, Credits and an attested
+gateway. The displayed badge represents the lowest eligible tier, not the
+aggregate model rating. A catalog refresh may revoke but never broaden a grant.
 
 Remote-server, pairing, browser, updater and debug GUI plugins are excluded from
 activation. The renderer can contact only its own runtime and packaged assets.

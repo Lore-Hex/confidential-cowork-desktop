@@ -1,6 +1,20 @@
 import { Schema } from "effect"
 
-export const CONFIDENTIAL_MODEL = "nyte/trusted"
+export const CONFIDENTIAL_MODEL = "nyte/confidential"
+export const TRUSTED_MODEL = "nyte/trusted"
+export type PrivacyMode = "confidential" | "zdr" | "open"
+type Tier = 0 | 1 | 2 | 3 | 4
+
+export function privacyMode(value: unknown): PrivacyMode {
+  return value === "open" || value === "zdr" ? value : "confidential"
+}
+
+const floor = { confidential: 3, zdr: 2, open: 0 } as const
+const pools = [
+  { id: CONFIDENTIAL_MODEL, source: "trustedrouter/confidential", kind: "e2e_pool", tier: 3 },
+  { id: "nyte/zdr", source: "trustedrouter/zdr", kind: "zdr_pool", tier: 2 },
+  { id: "nyte/auto", source: "trustedrouter/auto", kind: "auto_pool", tier: 0 },
+] as const
 
 const JsonRecord = Schema.Record(Schema.String, Schema.Json)
 
@@ -11,7 +25,7 @@ function record(value: unknown): Record<string, Schema.Json> {
 type Route = {
   context?: number
   output?: number
-  privacyTier: 3 | 4
+  privacyTier: Tier
   tools: boolean
   vision: boolean
   effort?: true
@@ -54,7 +68,19 @@ function preferred(providers: string[]) {
   return [...new Set(providers)].sort((a, b) => rank(a) - rank(b))
 }
 
-function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | undefined {
+function endpointTier(endpoint: Record<string, Schema.Json>): Tier | undefined {
+  if (endpoint.attested_gateway !== true) return
+  const tier = endpoint.privacy_tier
+  if (tier === 0) return 0
+  if (endpoint.stores_content !== false) return
+  if (tier === 1) return 1
+  if (tier === 2 && endpoint.provider_zero_data_retention === true) return 2
+  if ((tier === 3 || tier === 4) && verified(endpoint) && record(endpoint.capabilities).confidential === true)
+    return tier
+  return
+}
+
+function namedRoute(route: Record<string, Schema.Json>, minimum: Tier, shown?: Route): Route | undefined {
   if (!Array.isArray(route.endpoints)) return
 
   // Aggregate metadata may describe a different host than the one with tools.
@@ -62,21 +88,22 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
     const endpoint = record(value)
     const capabilities = record(endpoint.capabilities)
     const provider = endpoint.provider
+    const tier = endpointTier(endpoint)
 
     if (
       endpoint.usage_type !== "Credits" ||
-      !verified(endpoint) ||
-      capabilities.confidential !== true ||
+      tier === undefined ||
+      tier < minimum ||
       !Schema.is(Schema.String)(provider) ||
       !/^[a-z0-9][a-z0-9_-]*$/.test(provider) ||
-      (shown && (!shown.providers.includes(provider) || (shown.privacyTier === 4 && endpoint.privacy_tier !== 4)))
+      (shown && (!shown.providers.includes(provider) || tier < shown.privacyTier))
     )
       return []
 
     return [
       {
         provider,
-        trusted: endpoint.privacy_tier === 4,
+        tier,
         tools: shown?.tools !== false && capabilities.tools === true && supportsTools(endpoint),
         effort:
           (!shown || shown.effort === true) &&
@@ -93,7 +120,7 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
 
   return {
     // A badge describes the entire selectable route, including allowed retries.
-    privacyTier: eligible.every((endpoint) => endpoint.trusted) ? 4 : 3,
+    privacyTier: eligible.reduce<Tier>((min, endpoint) => (endpoint.tier < min ? endpoint.tier : min), 4),
     tools,
     vision: eligible.every((endpoint) => endpoint.vision),
     ...(eligible.every((endpoint) => endpoint.effort) ? { effort: true as const } : {}),
@@ -103,14 +130,19 @@ function namedRoute(route: Record<string, Schema.Json>, shown?: Route): Route | 
 
 // The picker is fixed for the lifetime of the engine. Refreshes can revoke a
 // route but must not silently enable tools, expand the displayed providers or lower its tier.
-export function confidentialModels(payload: unknown, presented?: ConfidentialRoutes): ConfidentialRoutes {
+export function confidentialModels(
+  payload: unknown,
+  presented?: ConfidentialRoutes,
+  mode: PrivacyMode = "confidential",
+): ConfidentialRoutes {
   const data = record(payload).data
+  const minimum = floor[privacyMode(mode)]
 
-  if (!Array.isArray(data)) throw new Error("Confidential model catalog unavailable")
+  if (!Array.isArray(data)) throw new Error("TrustedRouter model catalog unavailable")
 
   const models = new Map<string, Route>()
-  let confidential: Schema.Json[] = []
-  let poolLimits: Pick<Route, "context" | "output"> = {}
+  const named = new Map<string, Record<string, Schema.Json>>()
+  const automatic = new Map<string, { candidates: Schema.Json[]; limits: ReturnType<typeof limits> }>()
 
   for (const value of data) {
     const model = record(value)
@@ -131,23 +163,25 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
       if (id.length > 256 || !/^(?!(?:trustedrouter|nyte)\/)[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id))
         continue
       if (presented && !presented.has(id)) continue
-      const eligible = namedRoute(route, presented?.get(id))
+      const eligible = namedRoute(route, minimum, presented?.get(id))
 
+      if (eligible?.tools) named.set(id, route)
       if (eligible) models.set(id, { ...eligible, ...limits(model) })
       continue
     }
 
-    if (!verified(route) || !supportsTools(model) || !Array.isArray(route.aliases)) continue
+    if (!supportsTools(model) || !Array.isArray(route.aliases)) continue
 
     if (
-      (!presented || presented.has(CONFIDENTIAL_MODEL)) &&
+      (!presented || presented.has(TRUSTED_MODEL)) &&
       id === "trustedrouter/trusted" &&
-      route.aliases.includes(CONFIDENTIAL_MODEL) &&
+      route.aliases.includes(TRUSTED_MODEL) &&
       route.route_kind === "trusted_pool" &&
       route.required_privacy_tier === 4 &&
-      route.privacy_tier === 4
+      route.privacy_tier === 4 &&
+      verified(route)
     ) {
-      models.set(CONFIDENTIAL_MODEL, {
+      models.set(TRUSTED_MODEL, {
         ...limits(model),
         privacyTier: 4,
         tools: true,
@@ -156,30 +190,38 @@ export function confidentialModels(payload: unknown, presented?: ConfidentialRou
       })
     }
 
+    const pool = pools.find((entry) => entry.source === id)
     if (
-      id === "trustedrouter/confidential" &&
-      route.aliases.includes("nyte/confidential") &&
-      route.route_kind === "e2e_pool" &&
-      route.default_min_privacy_tier === 3 &&
-      Array.isArray(route.auto_candidates)
-    ) {
-      confidential = route.auto_candidates
-      poolLimits = limits(model)
-    }
+      !pool ||
+      pool.tier < minimum ||
+      !route.aliases.includes(pool.id) ||
+      route.route_kind !== pool.kind ||
+      route.default_min_privacy_tier !== pool.tier ||
+      !Array.isArray(route.auto_candidates) ||
+      (pool.tier === 3 && !verified(route))
+    )
+      continue
+    automatic.set(pool.id, { candidates: route.auto_candidates, limits: limits(model) })
   }
 
-  const pool = presented?.get("nyte/confidential")
-  const providers = preferred(
-    confidential.flatMap((id) => {
-      const route = Schema.is(Schema.String)(id) ? models.get(id) : undefined
+  // Derive each pool from its own floor. The Open picker can contain a model
+  // with both a retaining host and a confidential host; never mix their grants.
+  for (const { id, tier } of pools) {
+    const pool = automatic.get(id)
+    const shown = presented?.get(id)
+    if (!pool || (presented && !shown)) continue
+    const providers = preferred(
+      pool.candidates.flatMap((candidate) => {
+        if (typeof candidate !== "string") return []
+        const route = named.get(candidate)
+        const allowed = route && namedRoute(route, tier, presented?.get(candidate))
+        return allowed?.tools ? allowed.providers : []
+      }),
+    ).filter((provider) => !shown || shown.providers.includes(provider))
+    if (providers.length) models.set(id, { ...pool.limits, privacyTier: tier, tools: true, vision: false, providers })
+  }
 
-      return route?.tools && id !== CONFIDENTIAL_MODEL ? route.providers : []
-    }),
-  ).filter((provider) => !presented || pool?.providers.includes(provider))
-
-  if (providers.length) models.set("nyte/confidential", { ...poolLimits, privacyTier: 3, tools: true, vision: false, providers })
-
-  if (!models.size) throw new Error("No verified chat models available")
+  if (!models.size) throw new Error("No eligible TrustedRouter chat models available")
 
   return models
 }
@@ -189,12 +231,18 @@ export function confidentialRequest(
   models: ConfidentialRoutes,
   responses = false,
 ): Record<string, Schema.Json> & {
-  provider: { min_privacy: "confidential"; data_collection: "deny"; only: string[]; order: string[] }
+  provider: {
+    min_privacy: PrivacyMode | "no_store"
+    data_collection: "deny" | "allow"
+    usage: "credits"
+    only: string[]
+    order: string[]
+  }
 } {
   const body = record(value)
   const route = Schema.is(Schema.String)(body.model) ? models.get(body.model) : undefined
 
-  if (!route) throw new Error("Select an available Trusted or Confidential model")
+  if (!route) throw new Error("Select an available TrustedRouter model")
 
   if (
     !route.tools &&
@@ -225,8 +273,9 @@ export function confidentialRequest(
     provider: {
       // The confidential hostname checks this literal before authorization.
       // The nyte/trusted alias independently enforces tier 4, including retries.
-      min_privacy: "confidential",
-      data_collection: "deny",
+      min_privacy: (["open", "no_store", "zdr", "confidential", "confidential"] as const)[route.privacyTier],
+      data_collection: route.privacyTier === 0 ? "allow" : "deny",
+      usage: "credits",
       order: route.providers,
       only: route.providers,
     },

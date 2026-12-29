@@ -315,6 +315,17 @@ impl SettingsHost for App {
         crate::managed::ENGINE.get().is_none()
     }
 
+    fn inference_privacy(&self) -> Option<crate::InferencePrivacy> {
+        crate::managed::ENGINE.get().map(|engine| engine.privacy)
+    }
+
+    fn change_inference_privacy(&mut self, mode: crate::InferencePrivacy, tx: &mut Tx) {
+        let Some(engine) = crate::managed::ENGINE.get() else { return };
+        if mode != engine.privacy && self.persists() && (engine.confirm_change)(mode) {
+            self.relaunch(tx);
+        }
+    }
+
     fn provider_rows(&self, dir: Option<&str>) -> Vec<ProviderRow> {
         self.provider_infos(dir)
             .unwrap_or_default()
